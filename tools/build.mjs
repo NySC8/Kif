@@ -9,7 +9,7 @@ rmSync('www', { recursive: true, force: true });
 mkdirSync('www/fonts', { recursive: true });
 await build({
   entryPoints: ['src/main.js'], outfile: 'www/app.js', bundle: true, minify: true, format: 'iife',
-  target: ['es2017', 'chrome61', 'safari12'], define: { __APP_VERSION__: JSON.stringify(version) }, logLevel: 'info'
+  target: ['es2017', 'chrome61', 'safari12'], define: { __APP_VERSION__: JSON.stringify(version), __KIF_SMS__: process.env.KIF_SMS === '1' ? 'true' : 'false' }, logLevel: 'info'
 });
 await build({ entryPoints: ['src/app.css'], outfile: 'www/app.css', minify: true, target: ['chrome61', 'safari12'], logLevel: 'info' });
 cpSync('src/index.html', 'www/index.html');
