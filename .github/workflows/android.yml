@@ -1,0 +1,54 @@
+# .github/workflows/android.yml  — ساخت APK اندروید
+name: Build Android APK
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'شماره نسخه برای انتشار (مثلاً 7.0.1). اگر خالی بماند فقط APK آزمایشی ساخته می‌شود'
+        required: false
+        default: ''
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@v3
+      - name: Decide version
+        run: |
+          V="${{ github.event.inputs.version }}"
+          if [ -z "$V" ] && [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; fi
+          if [ -n "$V" ]; then echo "PUBLISH=1" >> $GITHUB_ENV; else V="$(node -p "require('./package.json').version")"; fi
+          V="${V#v}"
+          echo "KIF_VERSION=$V" >> $GITHUB_ENV
+      - run: npm ci
+      - run: npm run android
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk KifNet-${KIF_VERSION}.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: KifNet-android, path: 'KifNet-*.apk' }
+      - name: Publish release (APK + release notes)
+        if: env.PUBLISH == '1'
+        env:
+          # اگر RELEASES_TOKEN و RELEASES_REPO تنظیم شده باشد نسخه در ریپوی عمومیِ دوم منتشر می‌شود، وگرنه در همین ریپو.
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+          TARGET: ${{ vars.RELEASES_REPO || github.repository }}
+        run: |
+          TAG="v${KIF_VERSION}"
+          if gh release view "$TAG" --repo "$TARGET" >/dev/null 2>&1; then
+            gh release upload "$TAG" KifNet-*.apk --clobber --repo "$TARGET"
+          else
+            gh release create "$TAG" KifNet-*.apk --repo "$TARGET" --title "کیف‌نت $TAG" --notes-file RELEASE_NOTES.md
+          fi
