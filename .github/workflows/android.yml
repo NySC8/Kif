@@ -14,6 +14,10 @@ on:
         description: 'Release version like 7.0.1 (leave empty for a test build)'
         required: false
         default: ''
+      sms:
+        description: 'true = include SMS reading (Play Protect may block install). Default false'
+        required: false
+        default: 'false'
 
 permissions:
   contents: write
@@ -21,6 +25,8 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-24.04
+    env:
+      KIF_SMS: ${{ github.event.inputs.sms == 'true' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
 
