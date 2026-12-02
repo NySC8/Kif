@@ -1,0 +1,11 @@
+{
+  "appId": "ir.kifnet.app",
+  "appName": "کیف‌نت",
+  "webDir": "www",
+  "backgroundColor": "#eef3fb",
+  "server": { "androidScheme": "https" },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true },
+    "LocalNotifications": { "smallIcon": "ic_stat_kif", "iconColor": "#0B2A5B" }
+  }
+}

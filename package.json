@@ -1,0 +1,29 @@
+{
+  "name": "kifnet",
+  "version": "7.0.0",
+  "private": true,
+  "description": "Kif Net - expense manager (Android / iOS)",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "android": "npm run build && node tools/setup-native.mjs android",
+    "ios": "npm run build && node tools/setup-native.mjs ios",
+    "admin-hash": "node tools/make-admin-hash.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "5.7.8",
+    "@capacitor/app": "5.0.8",
+    "@capacitor/browser": "5.2.1",
+    "@capacitor/core": "5.7.8",
+    "@capacitor/filesystem": "5.2.2",
+    "@capacitor/ios": "5.7.8",
+    "@capacitor/local-notifications": "5.0.8",
+    "@capacitor/preferences": "5.0.8",
+    "@capacitor/share": "5.0.8"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "5.7.8",
+    "esbuild": "0.21.5",
+    "sharp": "0.33.5",
+    "vazirmatn": "33.0.3"
+  }
+}
