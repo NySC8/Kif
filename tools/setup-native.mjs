@@ -69,6 +69,8 @@ if (platform === 'android') {
             minifyEnabled false`);
     patch('android/variables.gradle', 'minSdkVersion = 22', 'minSdkVersion = 21');
     const mf = M + '/AndroidManifest.xml';
+    // Capacitor 5 / Cordova library declare minSdk 22; we allow Android 5.0 (API 21) explicitly.
+    patch(mf, '<manifest xmlns:android="http://schemas.android.com/apk/res/android">', '<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">\n    <uses-sdk tools:overrideLibrary="org.apache.cordova" />');
     patch(mf, 'android:allowBackup="true"', 'android:allowBackup="false"\n        android:usesCleartextTraffic="false"');
     patch(mf, '<uses-permission android:name="android.permission.INTERNET" />',
 `<uses-permission android:name="android.permission.INTERNET" />
