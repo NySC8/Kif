@@ -72,9 +72,10 @@ if (platform === 'android') {
     // Capacitor 5 / Cordova library declare minSdk 22; we allow Android 5.0 (API 21) explicitly.
     patch(mf, '<manifest xmlns:android="http://schemas.android.com/apk/res/android">', '<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">\n    <uses-sdk tools:overrideLibrary="org.apache.cordova" />');
     patch(mf, 'android:allowBackup="true"', 'android:allowBackup="false"\n        android:usesCleartextTraffic="false"');
+    // READ_SMS is added ONLY for sms builds (KIF_SMS=1). Without it, Google Play Protect does not block the install.
+    const smsLine = process.env.KIF_SMS === '1' ? '\n    <uses-permission android:name="android.permission.READ_SMS" />' : '';
     patch(mf, '<uses-permission android:name="android.permission.INTERNET" />',
-`<uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.READ_SMS" />
+`<uses-permission android:name="android.permission.INTERNET" />${smsLine}
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />`);
   }
