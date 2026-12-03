@@ -1,5 +1,5 @@
 // src/ui.js
-import { esc, toEn, toFa, JMONTHS, toJalali, fromJalali, jMonthLen, d2 } from './util.js';
+import { esc, toEn, toFa, JMONTHS, toJalali, fromJalali, jMonthLen, d2, cfg, num, fromRial } from './util.js';
 import { ic } from './icons.js';
 
 export const $ = (s, r) => (r || document).querySelector(s);
@@ -16,6 +16,8 @@ export function openSheet(title, html, onSubmit, onClose) {
   $('#sheetTitle').textContent = title;
   $('#sheetBody').innerHTML = html;
   sheetSubmit = onSubmit || null; sheetClose = onClose || null;
+  enhanceSelects($('#sheetBody'));
+  $$('.money', $('#sheetBody')).forEach(refreshMoney);
   $('#sheet').classList.add('open');
 }
 export function closeSheet() {
@@ -44,14 +46,52 @@ export function dateFields(prefix, date, withTime) {
   const days = []; for (let i = 1; i <= 31; i++) days.push([i, d2(i)]);
   const hh = (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
   return '<div class="row3"><select name="' + prefix + 'd">' + selectOpts(days, j.jd) + '</select><select name="' + prefix + 'm">' + selectOpts(months, j.jm) + '</select><select name="' + prefix + 'y">' + selectOpts(years, j.jy) + '</select></div>' +
-    (withTime ? '<input type="time" name="' + prefix + 't" value="' + hh + '" class="timeIn">' : '');
+    (withTime ? '<input name="' + prefix + 't" value="' + hh + '" class="timeIn" dir="ltr" inputmode="numeric" maxlength="5" placeholder="14:30">' : '');
 }
 export function readDate(fd, prefix, withTime) {
   const y = +fd.get(prefix + 'y'), m = +fd.get(prefix + 'm'); let dd = +fd.get(prefix + 'd');
   dd = Math.min(dd, jMonthLen(y, m));
   let h = 12, mi = 0;
-  if (withTime) { const p = String(fd.get(prefix + 't') || '12:00').split(':'); h = +p[0] || 0; mi = +p[1] || 0; }
+  if (withTime) { const p = toEn(String(fd.get(prefix + 't') || '12:00')).replace(/[^0-9:]/g, '').split(':'); h = Math.min(23, +p[0] || 0); mi = Math.min(59, +p[1] || 0); }
   return fromJalali(y, m, dd, h, mi);
 }
 export function empty(icon, text) { return '<div class="empty">' + ic(icon, 34) + '<p>' + esc(text) + '</p></div>'; }
 export { ic, esc };
+
+// ---- money input: number + (rial|toman) switch + live preview ----
+export function moneyField(name, label, rial) {
+  const u = cfg.unit, v = rial ? fromRial(rial) : '';
+  return '<div class="fld"><span>' + esc(label) + '</span><div class="money"><input name="' + name + '" data-money inputmode="numeric" autocomplete="off" value="' + (v ? String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '') + '"><div class="seg sm"><button type="button" class="' + (u === 'rial' ? 'on' : '') + '" data-act="mUnit" data-v="rial">ریال</button><button type="button" class="' + (u === 'toman' ? 'on' : '') + '" data-act="mUnit" data-v="toman">تومان</button></div><input type="hidden" name="' + name + '_u" value="' + u + '"></div><small class="mprev muted"></small></div>';
+}
+export function readMoney(fd, name) {
+  const v = Number(toEn(String(fd.get(name) || '')).replace(/[^0-9]/g, '')) || 0;
+  return fd.get(name + '_u') === 'toman' ? v * 10 : v;
+}
+export function refreshMoney(box) {
+  const inp = box.querySelector('[data-money]'), u = box.querySelector('input[type=hidden]').value, prev = box.parentNode.querySelector('.mprev');
+  const raw = toEn(inp.value).replace(/[^0-9]/g, '');
+  const pos = inp.selectionStart, before = inp.value.length;
+  inp.value = raw.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  try { const d = inp.value.length - before; inp.setSelectionRange(pos + d, pos + d); } catch (e) { /* ignore */ }
+  const n = Number(raw) || 0;
+  prev.textContent = n ? (num(n) + ' ' + (u === 'toman' ? 'تومان' : 'ریال') + ' = ' + num(u === 'toman' ? n * 10 : n / 10) + ' ' + (u === 'toman' ? 'ریال' : 'تومان')) : '';
+}
+
+// ---- custom select (so the list uses the app font instead of the phone's default) ----
+export function enhanceSelects(root) {
+  $$('select', root).forEach(sel => {
+    if (sel.dataset.enh) return; sel.dataset.enh = 1; sel.style.display = 'none';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'selbtn';
+    const paint = () => { b.innerHTML = '<span>' + esc(sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : '') + '</span>' + ic('chev', 16, 'down90'); };
+    paint(); sel.parentNode.insertBefore(b, sel.nextSibling);
+    b.addEventListener('click', () => {
+      const o = document.createElement('div'); o.className = 'pick';
+      o.innerHTML = '<div class="pickbg"></div><div class="pickbox glass">' + Array.prototype.map.call(sel.options, (op, i) => '<button type="button" class="' + (i === sel.selectedIndex ? 'on' : '') + '" data-i="' + i + '">' + esc(op.text) + '</button>').join('') + '</div>';
+      document.body.appendChild(o);
+      const close = () => o.remove();
+      o.querySelector('.pickbg').addEventListener('click', close);
+      $$('.pickbox button', o).forEach(x => x.addEventListener('click', () => { sel.selectedIndex = +x.dataset.i; paint(); sel.dispatchEvent(new Event('change', { bubbles: true })); close(); }));
+      const on = o.querySelector('.on'); if (on) on.scrollIntoView({ block: 'center' });
+    });
+  });
+}

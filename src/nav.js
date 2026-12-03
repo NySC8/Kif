@@ -5,3 +5,5 @@ export function rerender() { if (nav.renderer) nav.renderer(); }
 export function go(name, params) { nav.stack.push({ name, params: params || {} }); rerender(); }
 export function tab(name) { nav.stack = [{ name, params: {} }]; rerender(); }
 export function back() { if (nav.stack.length > 1) { nav.stack.pop(); rerender(); return true; } return false; }
+
+export const env = { bio: false }; // set at boot: is fingerprint/face available on this device

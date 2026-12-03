@@ -9,6 +9,7 @@
 export const GITHUB_REPO = 'Farrokh/Kif-releases';
 export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '7.0.0';
 export const REMOTE_CONFIG_URL = 'https://raw.githubusercontent.com/' + GITHUB_REPO + '/main/data/announce.json';
+export const ADMINS_URL = 'https://raw.githubusercontent.com/' + GITHUB_REPO + '/main/data/admins.json';
 export const RELEASES_API = 'https://api.github.com/repos/' + GITHUB_REPO + '/releases/latest';
 export const REPO_CONFIGURED = GITHUB_REPO.indexOf('OWNER') === -1;
 export const CATS = ['خوراکی', 'قبض', 'اینترنت', 'حمل‌ونقل', 'خرید', 'پوشاک', 'تفریح', 'سلامت', 'آموزش', 'اجاره', 'حقوق', 'فروش', 'هدیه', 'سایر'];

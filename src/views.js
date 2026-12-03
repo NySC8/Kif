@@ -3,7 +3,7 @@ import { state, save, log, accountBalance, totalBalance, accountName, monthTotal
 import { CATS, THEMES, APP_VERSION, REPO_CONFIGURED, GITHUB_REPO } from './config.js';
 import { num, money, toRial, fromRial, pct, d2, jshort, jlong, jmonthLabel, jmonthKey, relDay, timeStr, uid, toFa, JMONTHS } from './util.js';
 import { ic, esc, field, selectOpts, readAmount, dateFields, readDate, empty, openSheet, closeSheet, toast, confirmSheet, $ } from './ui.js';
-import { cur, go } from './nav.js';
+import { cur, go, env } from './nav.js';
 import { MARKET_ROWS, val } from './market.js';
 import { smsSupported, platform } from './native.js';
 import { adminView } from './admin.js';
@@ -26,7 +26,7 @@ function updateCard(full) {
   const i = state.update.info; if (!i) return '';
   if (!full && state.update.dismissed === i.version) return '';
   const notes = i.notes ? '<div class="notes">' + esc(i.notes) + '</div>' : '';
-  return '<div class="card glass upd"><div class="updh"><span class="ico big">' + ic('download', 22) + '</span><div><b>نسخه ' + d2(i.version) + ' آماده است</b><small>' + (i.size ? d2((i.size / 1048576).toFixed(1)) + ' مگابایت · ' : '') + 'نسخه فعلی ' + d2(APP_VERSION) + '</small></div></div><h5>تغییرات جدید</h5>' + notes + '<div class="row2"><button class="btn" data-act="doUpdate">بروزرسانی</button>' + (full ? '' : '<button class="btn ghost" data-act="dismissUpdate">بعداً</button>') + '</div></div>';
+  return '<div class="card glass upd"><div class="updh"><span class="ico big">' + ic('download', 22) + '</span><div><b>نسخه ' + d2(i.version) + ' آماده است</b><small>' + (i.size ? d2((i.size / 1048576).toFixed(1)) + ' مگابایت · ' : '') + 'نسخه فعلی ' + d2(APP_VERSION) + '</small></div></div><h5>تغییرات جدید</h5>' + notes + '<div class="updprog" id="updProg" hidden><div class="bar"><span id="updBar" style="width:0%"></span></div><small class="muted" id="updTxt"></small></div><div class="row2"><button class="btn" id="updBtn" data-act="doUpdate">بروزرسانی</button>' + (full ? '' : '<button class="btn ghost" data-act="dismissUpdate">بعداً</button>') + '</div></div>';
 }
 function announce() {
   const a = state.remote.announcement; if (!a || !a.id || state.remote.dismissedAnnouncement === a.id) return '';
@@ -67,7 +67,7 @@ export const VIEWS = {
     const cats = {}; const k = jmonthKey(new Date());
     state.transactions.filter(t => t.type === 'expense' && jmonthKey(t.date) === k).forEach(t => { cats[t.category] = (cats[t.category] || 0) + t.amount; });
     const ce = Object.keys(cats).map(c => [c, cats[c]]).sort((a, b) => b[1] - a[1]), cm = ce.length ? ce[0][1] : 1;
-    return '<div class="page"><div class="top"><h2>گزارش‌ها</h2><span class="grow"></span><button class="iconbtn" data-act="exportCsv" aria-label="خروجی CSV">' + ic('download', 20) + '</button></div>' +
+    return '<div class="page"><div class="top"><h2>گزارش‌ها</h2><span class="grow"></span><button class="iconbtn" data-act="exportSheet" aria-label="خروجی گزارش">' + ic('download', 20) + '</button></div>' +
       '<div class="stats"><div class="card glass"><small>دخل ماه</small><b class="in">' + hide(m.income) + '</b></div><div class="card glass"><small>خرج ماه</small><b class="out">' + hide(m.expense) + '</b></div><div class="card glass"><small>مانده ماه</small><b>' + hide(m.income - m.expense) + '</b></div></div>' +
       '<div class="card glass"><div class="between"><b>روند ۶ ماه اخیر</b><small class="legend"><i class="in"></i>دخل <i class="out"></i>خرج</small></div>' + months.slice().reverse().map(x => '<div class="mrow"><span>' + esc(JMONTHS[+jmonthKey(x.d).split('-')[1] - 1]) + '</span><div><div class="bar in"><span style="width:' + x.income / mx * 100 + '%"></span></div><div class="bar out"><span style="width:' + x.expense / mx * 100 + '%"></span></div></div></div>').join('') + '</div>' +
       '<div class="card glass"><b>خرج بر اساس دسته (' + jmonthLabel(new Date()) + ')</b>' + (ce.length ? ce.slice(0, 8).map(c => '<div class="crow"><div class="between"><span>' + esc(c[0]) + '</span><b>' + hide(c[1]) + '</b></div><div class="bar"><span style="width:' + c[1] / cm * 100 + '%"></span></div></div>').join('') : '<p class="muted">برای این ماه خرجی ثبت نشده</p>') + '</div></div>';
@@ -81,7 +81,7 @@ export const VIEWS = {
   market() {
     const p = cur().params, per = p.per || 'live', key = p.key || 'usd';
     const rows = MARKET_ROWS.filter(r => state.market.items[r[0]]).map(r => {
-      const v = val(state.market.items[r[0]]), pv = val((state.market.prev || {})[r[0]]), ch = pv ? (v - pv) / pv * 100 : 0;
+      const v = val(state.market.items[r[0]]), pv = val((state.market.day || {})[r[0]]) || val((state.market.prev || {})[r[0]]), ch = pv ? (v - pv) / pv * 100 : 0;
       return '<div class="mk"><span>' + r[1] + '</span><span><b>' + money(v) + '</b>' + (ch ? '<em class="' + (ch > 0 ? 'in' : 'out') + '">' + (ch > 0 ? '▲' : '▼') + d2(Math.abs(ch).toFixed(1)) + '٪</em>' : '') + '</span></div>';
     }).join('');
     const span = { live: 6 * 3600000, week: 7 * 86400000, month: 30 * 86400000, year: 366 * 86400000 }[per], from = Date.now() - span;
@@ -95,7 +95,7 @@ export const VIEWS = {
     }
     const mkc = [['usd', 'دلار'], ['newCoin', 'سکه'], ['gold24', 'طلا ۲۴']].map(c => '<button class="chip ' + (key === c[0] ? 'on' : '') + '" data-act="mkSet" data-key="' + c[0] + '" data-per="' + per + '">' + c[1] + '</button>').join('');
     const pc = [['live', 'لحظه‌ای'], ['week', 'هفته'], ['month', 'ماه'], ['year', 'سال']].map(c => '<button class="chip ' + (per === c[0] ? 'on' : '') + '" data-act="mkSet" data-key="' + key + '" data-per="' + c[0] + '">' + c[1] + '</button>').join('');
-    return page('بازار', '<div class="card glass"><div class="chips">' + mkc + '</div>' + svg + '<div class="chips">' + pc + '</div></div><div class="card glass list mkl">' + (rows || '<p class="muted c">هنوز نرخی دریافت نشده</p>') + '</div><button class="btn" data-act="mkRefresh">' + ic('refresh', 18) + ' بروزرسانی نرخ‌ها</button><p class="muted c small">' + (state.market.updated ? 'آخرین بروزرسانی: ' + jshort(state.market.updated) + ' ' + timeStr(state.market.updated) : '') + ' · نرخ‌ها از منابع عمومی گرفته می‌شود و دقت آن تضمین نیست.</p>');
+    return page('بازار', '<div class="card glass"><div class="chips">' + mkc + '</div>' + svg + '<div class="chips">' + pc + '</div></div><div class="card glass list mkl">' + (rows || '<p class="muted c">هنوز نرخی دریافت نشده</p>') + '</div><button class="btn" data-act="mkRefresh">' + ic('refresh', 18) + ' بروزرسانی نرخ‌ها</button><p class="muted c small">' + (state.market.updated ? 'آخرین بروزرسانی: ' + jshort(state.market.updated) + ' ' + timeStr(state.market.updated) : '') + ' · منبع: ' + esc(state.market.source || '—') + ' (بازار آزاد). درصد تغییر نسبت به روز قبل است.</p>');
   },
   accounts() {
     return page('حساب‌ها', (state.accounts.map(a => '<button class="card glass acc" data-act="editAcc" data-id="' + a.id + '"><span class="ico big">' + ic(a.type === 'کیف پول' ? 'wallet' : 'card', 22) + '</span><span class="grow"><b>' + esc(a.name) + '</b><small>' + esc(a.type) + (a.card ? ' · ' + esc(a.card) : '') + '</small></span><b>' + hide(accountBalance(a)) + '</b></button>').join('')) + '<button class="btn" data-act="newAcc">' + ic('plus', 18) + ' حساب جدید</button>');
@@ -131,16 +131,16 @@ export const VIEWS = {
     return page('پیامک بانکی', body);
   },
   profile() {
-    return page('پروفایل', '<form class="form card glass" data-form="profile"><div class="avwrap"><span class="avatar xl">' + esc((state.profile.name || 'ک').trim().charAt(0)) + '</span></div>' + field('نام', '<input name="name" value="' + esc(state.profile.name) + '" maxlength="40">') + field('شماره موبایل (اختیاری)', '<input name="phone" inputmode="tel" value="' + esc(state.profile.phone) + '" dir="ltr" maxlength="15">') + '<button class="btn">ذخیره</button></form><div class="card glass list"><div class="kv"><span>عضویت از</span><b>' + jshort(state.profile.createdAt) + '</b></div><div class="kv"><span>تراکنش ثبت‌شده</span><b>' + num(state.transactions.length) + '</b></div></div>');
+    return page('پروفایل', '<form class="form card glass" data-form="profile"><div class="avwrap"><span class="avatar xl">' + esc((state.profile.name || 'ک').trim().charAt(0)) + '</span></div>' + field('نام', '<input name="name" value="' + esc(state.profile.name) + '" maxlength="40">') + field('شماره موبایل (اختیاری)', '<input name="phone" inputmode="tel" value="' + esc(state.profile.phone) + '" dir="ltr" maxlength="15">') + '<button class="btn">ذخیره</button></form><div class="card glass list"><div class="kv"><span>نام کاربری</span><b dir="ltr">' + esc(state.profile.username || '—') + '</b></div><div class="kv"><span>عضویت از</span><b>' + jshort(state.profile.createdAt) + '</b></div><div class="kv"><span>تراکنش ثبت‌شده</span><b>' + num(state.transactions.length) + '</b></div></div>');
   },
   settings() {
     const s = state.settings, hasPin = !!state.security.pinHash;
     const sw = (arr, key, cur) => '<div class="seg">' + arr.map(a => '<button class="' + (cur === a[0] ? 'on' : '') + '" data-act="setPref" data-k="' + key + '" data-v="' + a[0] + '">' + a[1] + '</button>').join('') + '</div>';
     return page('تنظیمات',
       '<h5 class="sh">ظاهر</h5><div class="card glass"><div class="fld"><span>حالت نمایش</span>' + sw([['system', 'خودکار'], ['light', 'روشن'], ['dark', 'تیره']], 'mode', s.mode) + '</div><div class="fld"><span>رنگ برنامه</span><div class="swatches">' + THEMES.map(t => '<button class="swatch ' + (s.theme === t[1] ? 'on' : '') + '" style="background:' + t[1] + '" data-act="setPref" data-k="theme" data-v="' + t[1] + '" aria-label="' + t[0] + '"></button>').join('') + '</div></div><div class="fld"><span>واحد پول</span>' + sw([['rial', 'ریال'], ['toman', 'تومان']], 'unit', s.unit) + '</div><div class="fld"><span>ارقام</span>' + sw([['fa', '۱۲۳'], ['en', '123']], 'digits', s.digits) + '</div></div>' +
-      '<h5 class="sh">امنیت و حریم خصوصی</h5><div class="card glass list">' + toggle('hideBalance', 'پنهان‌کردن مبالغ', 'مبالغ با ستاره نمایش داده می‌شود') + rowBtn('lock', hasPin ? 'تغییر رمز ورود' : 'تنظیم رمز ورود', 'pinSet', hasPin ? 'برنامه با رمز قفل است' : 'قفل برنامه غیرفعال است') + (hasPin ? '<div class="rowbtn static"><span class="lbl">قفل خودکار</span><div class="seg sm">' + [[0, 'فوری'], [60, '۱ دقیقه'], [300, '۵ دقیقه']].map(a => '<button class="' + (state.security.lockAfter === a[0] ? 'on' : '') + '" data-act="lockAfter" data-v="' + a[0] + '">' + a[1] + '</button>').join('') + '</div></div>' + rowBtn('x', 'حذف رمز ورود', 'pinOff') : '') + '</div>' +
+      '<h5 class="sh">امنیت و حریم خصوصی</h5><div class="card glass list">' + toggle('hideBalance', 'پنهان‌کردن مبالغ', 'مبالغ با ستاره نمایش داده می‌شود') + rowBtn('lock', hasPin ? 'تغییر رمز ورود' : 'تنظیم رمز ورود', 'pinSet', hasPin ? 'برنامه با رمز قفل است' : 'قفل برنامه غیرفعال است') + (hasPin && env.bio ? '<div class="rowbtn static"><span class="lbl">ورود با اثر انگشت / چهره</span><button class="sw ' + (state.security.biometric ? 'on' : '') + '" data-act="bioToggle" role="switch"><i></i></button></div>' : '') + rowBtn('key', 'تغییر رمز عبور حساب', 'pwChange', '@' + (state.profile.username || '—')) + (hasPin ? '<div class="rowbtn static"><span class="lbl">قفل خودکار</span><div class="seg sm">' + [[0, 'فوری'], [60, '۱ دقیقه'], [300, '۵ دقیقه']].map(a => '<button class="' + (state.security.lockAfter === a[0] ? 'on' : '') + '" data-act="lockAfter" data-v="' + a[0] + '">' + a[1] + '</button>').join('') + '</div></div>' + rowBtn('x', 'حذف رمز ورود', 'pinOff') : '') + '</div>' +
       '<h5 class="sh">اعلان‌ها و بروزرسانی</h5><div class="card glass list">' + toggle('autoUpdate', 'بررسی خودکار بروزرسانی', 'هنگام باز شدن برنامه') + toggle('notify', 'اعلان بروزرسانی', 'وقتی نسخه جدید آماده شد') + (smsSupported ? toggle('smsAuto', 'بررسی پیامک بانکی', 'نمایش تعداد پیامک‌های جدید در خانه') : '') + '</div>' +
-      '<h5 class="sh">داده‌ها</h5><div class="card glass list">' + rowBtn('download', 'پشتیبان‌گیری (JSON)', 'backup') + rowBtn('upload', 'بازیابی از پشتیبان', 'restore') + rowBtn('list', 'خروجی CSV تراکنش‌ها', 'exportCsv') + rowBtn('trash', 'پاک‌کردن همه‌ی داده‌ها', 'resetAll') + '</div><input type="file" id="restoreFile" accept=".json,application/json" hidden>');
+      '<h5 class="sh">داده‌ها</h5><div class="card glass list">' + rowBtn('download', 'پشتیبان‌گیری (JSON)', 'backup') + rowBtn('upload', 'بازیابی از پشتیبان', 'restore') + rowBtn('list', 'خروجی PDF / اکسل / CSV', 'exportSheet') + rowBtn('trash', 'پاک‌کردن همه‌ی داده‌ها', 'resetAll') + '</div><input type="file" id="restoreFile" accept=".json,application/json" hidden>');
   },
   about() {
     const i = state.update.info;

@@ -8,15 +8,15 @@ export let state = null;
 export function defaults() {
   return {
     v: 7,
-    profile: { name: '', phone: '', createdAt: new Date().toISOString() },
-    security: { pinHash: '', pinSalt: '', lockAfter: 60, fails: 0, lockUntil: 0, adminFails: 0, adminLockUntil: 0 },
-    settings: { theme: '#1769ff', mode: 'system', unit: 'rial', digits: 'fa', autoUpdate: true, notify: true, hideBalance: false, smsAuto: true },
+    profile: { name: '', username: '', phone: '', createdAt: new Date().toISOString() },
+    security: { pinHash: '', pinSalt: '', pwHash: '', pwSalt: '', biometric: false, lockAfter: 60, fails: 0, lockUntil: 0, pwFails: 0, pwLockUntil: 0, adminFails: 0, adminLockUntil: 0 },
+    settings: { theme: '#123f8a', mode: 'system', unit: 'rial', digits: 'fa', autoUpdate: true, notify: true, hideBalance: false, smsAuto: true },
     accounts: [{ id: uid(), name: 'کیف اصلی', type: 'کیف پول', balance: 0, card: '' }],
     transactions: [], budgets: [], obligations: [], notes: '',
     market: { items: {}, updated: null, history: [] },
     sms: { imported: {}, lastScan: 0, rules: '' },
     update: { lastCheck: 0, lastNotified: '', dismissed: '', info: null },
-    remote: { dismissedAnnouncement: '' },
+    remote: { dismissedAnnouncement: '', lastNotified: '' },
     logs: []
   };
 }
@@ -42,26 +42,40 @@ export function normalize(raw) {
     return { id: b.id || uid(), amount: Number(b.amount) || 0, category: b.category || '', accountId: (s.accounts.find(a => a.id === b.accountId) || s.accounts[0]).id, month: m };
   });
   s.obligations = arr(s.obligations).map(o => ({ id: o.id || uid(), title: o.title || '', kind: o.kind || 'قسط', amount: Number(o.amount) || 0, due: o.due || new Date().toISOString().slice(0, 10), done: !!o.done }));
+  if (s.market.fmt !== 2) s.market = { items: {}, history: [], prev: {}, day: {}, updated: null, fmt: 2 }; // older versions mixed toman/rial: start clean
   s.market.items = s.market.items || {}; s.market.history = arr(s.market.history);
   s.logs = arr(s.logs).slice(-100);
   return s;
 }
 export function applyCfg() { cfg.digits = state.settings.digits; cfg.unit = state.settings.unit; }
 
+const KEY_BAK = 'kifnet7_bak', KEY_UNDO = 'kifnet7_undo';
+let saves = 0, lastBak = 0;
 export async function loadState() {
   let raw = null;
-  try { const r = await Preferences.get({ key: KEY }); raw = r.value ? JSON.parse(r.value) : null; } catch (e) { raw = null; }
-  if (!raw) { // one-time migration from the old web version (same origin only in a browser)
-    try { const old = window.localStorage.getItem('kifnet'); if (old) raw = JSON.parse(old); } catch (e) { /* ignore */ }
+  // 1) main copy  2) automatic safety copy  3) old web version (browser only). People's data is never discarded.
+  for (const k of [KEY, KEY_BAK]) {
+    try { const r = await Preferences.get({ key: k }); if (r.value) { raw = JSON.parse(r.value); if (raw) break; } } catch (e) { raw = null; }
   }
+  if (!raw) { try { const old = window.localStorage.getItem('kifnet'); if (old) raw = JSON.parse(old); } catch (e) { /* ignore */ } }
   state = normalize(raw);
   applyCfg();
   return state;
 }
-const flush = debounce(() => { try { Preferences.set({ key: KEY, value: JSON.stringify(state) }); } catch (e) { /* ignore */ } }, 250);
+async function write() {
+  const str = JSON.stringify(state);
+  await Preferences.set({ key: KEY, value: str });
+  saves++;
+  if (Date.now() - lastBak > 120000 || saves % 15 === 0) { lastBak = Date.now(); await Preferences.set({ key: KEY_BAK, value: str }); }
+}
+const flush = debounce(() => { write().catch(() => { /* ignore */ }); }, 250);
 export function save() { flush(); }
-export function saveNow() { return Preferences.set({ key: KEY, value: JSON.stringify(state) }); }
-export function replaceState(s) { state = normalize(s); applyCfg(); saveNow(); }
+export function saveNow() { return write(); }
+// Replacing everything (restore) first keeps the previous data under a safety key.
+export function replaceState(s) {
+  try { Preferences.set({ key: KEY_UNDO, value: JSON.stringify(state) }); } catch (e) { /* ignore */ }
+  state = normalize(s); applyCfg(); return write();
+}
 export function log(msg) { state.logs.push({ t: Date.now(), m: String(msg).slice(0, 200) }); if (state.logs.length > 100) state.logs.shift(); save(); }
 
 // ---------- derived ----------

@@ -1,12 +1,17 @@
-// src/native.js
+// src/native.js — bridge to the phone (notifications, SMS, biometrics, in-app updater, file saving)
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
-import { Browser } from '@capacitor/browser';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
+import { BiometricAuth } from '@aparajita/capacitor-biometric-auth';
 
 export const platform = Capacitor.getPlatform(); // 'android' | 'ios' | 'web'
 export const isNative = Capacitor.isNativePlatform();
+export const isDesktop = platform === 'web' && /Electron/i.test(navigator.userAgent);
 const SmsInbox = registerPlugin('SmsInbox');
+const AppUpdater = registerPlugin('AppUpdater');
+
 // SMS reading is compiled in only when the APK is built with sms=true (see workflow). Off by default:
 // the READ_SMS permission makes Google Play Protect block sideloaded installs.
 const SMS_ENABLED = typeof __KIF_SMS__ !== 'undefined' ? __KIF_SMS__ : false;
@@ -17,37 +22,67 @@ export async function readSms(limit, since) {
   const r = await SmsInbox.readInbox({ limit: limit || 300, since: since || 0 });
   return r.messages || [];
 }
-export async function openUrl(url) {
-  try { if (isNative) await Browser.open({ url }); else window.open(url, '_blank'); } catch (e) { window.open(url, '_blank'); }
-}
+
+// ---------- notifications ----------
 export async function notify(title, body, id) {
-  if (!isNative) return false;
   try {
-    let p = await LocalNotifications.checkPermissions();
-    if (p.display !== 'granted') p = await LocalNotifications.requestPermissions();
-    if (p.display !== 'granted') return false;
-    await LocalNotifications.schedule({ notifications: [{ id: id || (Date.now() % 2147483000), title, body, smallIcon: 'ic_stat_kif' }] });
+    if (isNative) {
+      let p = await LocalNotifications.checkPermissions();
+      if (p.display !== 'granted') p = await LocalNotifications.requestPermissions();
+      if (p.display !== 'granted') return false;
+      await LocalNotifications.schedule({ notifications: [{ id: id || (Date.now() % 2147483000), title: title, body: body, smallIcon: 'ic_stat_kif', largeIcon: 'ic_large_kif' }] });
+      return true;
+    }
+    if ('Notification' in window) {
+      if (Notification.permission !== 'granted') await Notification.requestPermission();
+      if (Notification.permission === 'granted') { new Notification(title, { body: body, icon: 'mark-light.png' }); return true; }
+    }
+  } catch (e) { /* ignore */ }
+  return false;
+}
+export async function askNotifyPermission() {
+  try {
+    if (isNative) { const p = await LocalNotifications.requestPermissions(); return p.display === 'granted'; }
+    if ('Notification' in window) return (await Notification.requestPermission()) === 'granted';
+  } catch (e) { /* ignore */ }
+  return false;
+}
+
+// ---------- biometrics (fingerprint / face) ----------
+export async function biometricAvailable() {
+  if (!isNative) return false;
+  try { const r = await BiometricAuth.checkBiometry(); return !!r.isAvailable; } catch (e) { return false; }
+}
+export async function biometricAuth(reason) {
+  try {
+    await BiometricAuth.authenticate({ reason: reason || 'ورود به کیف‌نت', cancelTitle: 'انصراف', allowDeviceCredential: false, androidTitle: 'کیف‌نت', androidSubtitle: reason || 'ورود با اثر انگشت یا چهره' });
     return true;
   } catch (e) { return false; }
 }
-export async function askNotifyPermission() {
-  if (!isNative) return false;
-  try { const p = await LocalNotifications.requestPermissions(); return p.display === 'granted'; } catch (e) { return false; }
+
+// ---------- in-app update (downloads the APK inside the app, then opens the system installer) ----------
+export const canSelfUpdate = platform === 'android';
+export async function downloadAndInstall(url, onProgress) {
+  const h = await AppUpdater.addListener('progress', e => { if (onProgress) onProgress(e.percent || 0); });
+  try { return await AppUpdater.downloadAndInstall({ url: url }); } finally { try { h.remove(); } catch (e) { /* ignore */ } }
 }
+
+// ---------- app lifecycle ----------
 export function onBack(fn) { if (isNative) App.addListener('backButton', fn); }
 export function onResume(fn) { if (isNative) App.addListener('appStateChange', s => { if (s.isActive) fn(); }); else document.addEventListener('visibilitychange', () => { if (!document.hidden) fn(); }); }
-export function onPause(fn) { if (isNative) App.addListener('appStateChange', s => { if (!s.isActive) fn(); }); }
+export function onPause(fn) { if (isNative) App.addListener('appStateChange', s => { if (!s.isActive) fn(); }); else document.addEventListener('visibilitychange', () => { if (document.hidden) fn(); }); }
 export function exitApp() { try { App.exitApp(); } catch (e) { /* ignore */ } }
 
-import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
-import { Share } from '@capacitor/share';
-// Saves/exports a text file: native share sheet on phones, normal download in a browser.
-export async function saveFile(name, text, mime) {
+// ---------- saving / sharing files ----------
+function bytesToB64(bytes) { let s = ''; const CH = 0x8000; for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH)); return btoa(s); }
+export async function saveFile(name, data, mime) {
+  const isText = typeof data === 'string';
   if (isNative) {
-    const r = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
+    const opt = isText ? { path: name, data: data, directory: Directory.Cache, encoding: Encoding.UTF8 } : { path: name, data: bytesToB64(data), directory: Directory.Cache };
+    const r = await Filesystem.writeFile(opt);
     await Share.share({ title: name, url: r.uri, dialogTitle: 'ذخیره / اشتراک‌گذاری' });
     return;
   }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: mime || 'text/plain;charset=utf-8' })); a.download = name;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: mime || 'application/octet-stream' })); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
