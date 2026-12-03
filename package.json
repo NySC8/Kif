@@ -2,7 +2,7 @@
   "name": "kifnet",
   "version": "7.0.0",
   "private": true,
-  "description": "Kif Net - expense manager (Android / iOS)",
+  "description": "Kif Net - expense manager (Android / iOS / Windows)",
   "scripts": {
     "build": "node tools/build.mjs",
     "android": "npm run build && node tools/setup-native.mjs android",
@@ -10,6 +10,7 @@
     "admin-hash": "node tools/make-admin-hash.mjs"
   },
   "dependencies": {
+    "@aparajita/capacitor-biometric-auth": "7.2.0",
     "@capacitor/android": "5.7.8",
     "@capacitor/app": "5.0.8",
     "@capacitor/browser": "5.2.1",
@@ -25,5 +26,7 @@
     "esbuild": "0.21.5",
     "sharp": "0.33.5",
     "vazirmatn": "33.0.3"
-  }
+  },
+  "main": "desktop/main.js",
+  "author": "Kif Net"
 }
