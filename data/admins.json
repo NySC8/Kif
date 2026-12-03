@@ -1,0 +1,12 @@
+{
+  "admins": [
+    {
+      "name": "hamid",
+      "salt": "bc5dcd4f7a4bedc461a2ac6c2e9f1275",
+      "rounds": 20000,
+      "user": "6518171a1716003590ced75cf6c4cdc757100ad70ee4471470a780817977ea47",
+      "pass": "9774c1db20a3467e161184710427a100f461c4fc98daf86192c0b6e2645f1c6c",
+      "perms": {}
+    }
+  ]
+}
