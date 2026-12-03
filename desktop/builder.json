@@ -1,0 +1,8 @@
+{
+  "appId": "ir.kifnet.desktop",
+  "productName": "KifNet",
+  "directories": { "output": "dist" },
+  "files": ["desktop/main.js", "desktop/icon.png", "www/**/*", "package.json"],
+  "win": { "target": ["nsis", "portable"], "icon": "desktop/icon.png", "artifactName": "KifNet-${version}-${arch}.${ext}" },
+  "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "perMachine": false }
+}
