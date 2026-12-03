@@ -1,0 +1,39 @@
+# .github/workflows/windows.yml  (ASCII only) - Windows app (.exe installer + portable)
+name: Build Windows app
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version like 7.0.1 (optional)'
+        required: false
+        default: ''
+
+jobs:
+  win:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Install desktop tools (not stored in package.json)
+        run: npm install --no-save --no-audit --no-fund electron@31.7.7 electron-builder@24.13.3
+
+      - name: Package
+        shell: bash
+        run: |
+          V="${{ github.event.inputs.version }}"
+          if [ -n "$V" ]; then npx electron-builder --config desktop/builder.json --win -c.extraMetadata.version="$V" --publish never; else npx electron-builder --config desktop/builder.json --win --publish never; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KifNet-windows
+          path: dist/*.exe
