@@ -18,6 +18,10 @@ on:
         description: 'true = include SMS reading (Play Protect may block install). Default false'
         required: false
         default: 'false'
+      store:
+        description: 'true = build for Myket/Bazaar/Play (no self-update, no install permission). Default false'
+        required: false
+        default: 'false'
 
 permissions:
   contents: write
@@ -27,6 +31,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       KIF_SMS: ${{ github.event.inputs.sms == 'true' && '1' || '0' }}
+      KIF_STORE: ${{ github.event.inputs.store == 'true' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -65,7 +70,11 @@ jobs:
           ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Name the APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk "KifNet-${KIF_VERSION}.apk"
+        run: |
+          SUF=""
+          if [ "$KIF_SMS" = "1" ]; then SUF="-sms"; fi
+          if [ "$KIF_STORE" = "1" ]; then SUF="${SUF}-store"; fi
+          cp android/app/build/outputs/apk/release/app-release.apk "KifNet-${KIF_VERSION}${SUF}.apk"
 
       - name: Save APK (download it from the Artifacts section of this run)
         uses: actions/upload-artifact@v4

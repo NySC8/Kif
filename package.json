@@ -1,6 +1,6 @@
 {
   "name": "kifnet",
-  "version": "7.0.0",
+  "version": "7.2.0",
   "private": true,
   "description": "Kif Net - expense manager (Android / iOS / Windows)",
   "scripts": {
@@ -14,6 +14,7 @@
     "@capacitor/android": "5.7.8",
     "@capacitor/app": "5.0.8",
     "@capacitor/browser": "5.2.1",
+    "@capacitor/clipboard": "5.0.8",
     "@capacitor/core": "5.7.8",
     "@capacitor/filesystem": "5.2.2",
     "@capacitor/ios": "5.7.8",
