@@ -5,6 +5,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { BiometricAuth } from '@aparajita/capacitor-biometric-auth';
+import { Clipboard } from '@capacitor/clipboard';
 
 export const platform = Capacitor.getPlatform(); // 'android' | 'ios' | 'web'
 export const isNative = Capacitor.isNativePlatform();
@@ -49,13 +50,42 @@ export async function askNotifyPermission() {
 }
 
 // ---------- biometrics (fingerprint / face) ----------
-export async function biometricAvailable() {
-  if (!isNative) return false;
-  try { const r = await BiometricAuth.checkBiometry(); return !!r.isAvailable; } catch (e) { return false; }
+// biometricInfo() never throws: it returns { available, reason } so the UI can explain what is wrong.
+export async function biometricInfo() {
+  if (!isNative) return { available: false, reason: 'فقط روی گوشی' };
+  try {
+    const r = await BiometricAuth.checkBiometry();
+    return { available: !!r.isAvailable, reason: r.reason || r.code || '', type: r.biometryType };
+  } catch (e) { return { available: false, reason: 'plugin: ' + (e && (e.message || e.code) || e) }; }
 }
+export async function biometricAvailable() { return (await biometricInfo()).available; }
+// returns { ok:true } or { ok:false, err:'...' }
 export async function biometricAuth(reason) {
   try {
     await BiometricAuth.authenticate({ reason: reason || 'ورود به کیف‌نت', cancelTitle: 'انصراف', allowDeviceCredential: false, androidTitle: 'کیف‌نت', androidSubtitle: reason || 'ورود با اثر انگشت یا چهره' });
+    return { ok: true };
+  } catch (e) { return { ok: false, err: String(e && (e.code || e.message) || e) }; }
+}
+
+// ---------- clipboard ----------
+export async function readClipboard() {
+  try {
+    if (isNative) { const r = await Clipboard.read(); return r.type === 'text/plain' || !r.type ? (r.value || '') : ''; }
+    return await navigator.clipboard.readText();
+  } catch (e) { return ''; }
+}
+
+// ---------- daily reminder (00:00) ----------
+const REMINDER_ID = 4001;
+export async function setDailyReminder(on) {
+  if (!isNative) return false;
+  try {
+    await LocalNotifications.cancel({ notifications: [{ id: REMINDER_ID }] });
+    if (!on) return true;
+    let p = await LocalNotifications.checkPermissions();
+    if (p.display !== 'granted') p = await LocalNotifications.requestPermissions();
+    if (p.display !== 'granted') return false;
+    await LocalNotifications.schedule({ notifications: [{ id: REMINDER_ID, title: 'کیف‌نت', body: 'دخل و خرج امروزت رو ثبت کردی؟ همین حالا ثبت کن تا یادت نره.', smallIcon: 'ic_stat_kif', largeIcon: 'ic_large_kif', schedule: { on: { hour: 0, minute: 0 }, allowWhileIdle: true } }] });
     return true;
   } catch (e) { return false; }
 }

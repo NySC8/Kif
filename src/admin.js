@@ -16,11 +16,12 @@ import { Preferences } from '@capacitor/preferences';
 export const PERMS = [['over', 'نمای کلی'], ['sms', 'پیامک'], ['ann', 'اعلان‌ها'], ['upd', 'بروزرسانی'], ['data', 'دیتابیس'], ['log', 'گزارش']];
 let session = null, draft = null;
 async function loadAdmins() {
-  if (REPO_CONFIGURED) {
+  if (REPO_CONFIGURED && !state.remote.adminsPending) {
     try { const r = await Promise.race([fetch(ADMINS_URL + '?t=' + Date.now(), { cache: 'no-store' }), new Promise((_, rej) => setTimeout(() => rej(new Error('t')), 8000))]); if (r.ok) { const j = await r.json(); if (Array.isArray(j.admins)) { state.remote.admins = j.admins; save(); return j.admins; } } } catch (e) { /* fall back */ }
   }
   return state.remote.admins || ADMIN.seed;
 }
+const syncLocal = () => { state.remote.admins = JSON.parse(JSON.stringify(draft)); state.remote.adminsPending = true; save(); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 export function openAdminLogin(onOk) {
   openSheet('ورود مدیریت', '<form class="form"><label class="fld"><span>نام کاربری</span><input name="u" autocomplete="off" autocapitalize="off" dir="ltr"></label><label class="fld"><span>رمز عبور</span><input name="p" type="password" autocomplete="off" dir="ltr"></label><button class="btn">ورود</button></form>', async (f, fd) => {
@@ -75,7 +76,7 @@ export function adminView(tab) {
     body = '<div class="card glass list"><button class="rowbtn" data-act="admSql">' + ic('database') + '<span class="lbl">خروجی SQL (data/schema.sql)</span></button><button class="rowbtn" data-act="admJson">' + ic('download') + '<span class="lbl">پشتیبان کامل JSON</span></button><button class="rowbtn" data-act="admImport">' + ic('upload') + '<span class="lbl">بازیابی از JSON</span></button></div><input type="file" id="admFile" accept=".json,application/json" hidden>';
   } else if (tab === 'own') {
     if (!draft) draft = JSON.parse(JSON.stringify(state.remote.admins || ADMIN.seed));
-    body = '<div class="card glass"><h4>مدیریت مدیران (فقط مالک)</h4><p class="muted small" style="line-height:1.9">هر مدیر فقط به بخش‌هایی که اینجا روشن می‌کنید دسترسی دارد. تغییرات بعد از «انتشار تغییرات» روی همه‌ی گوشی‌ها اعمال می‌شود.</p></div>' +
+    body = '<div class="card glass"><h4>مدیریت مدیران (فقط مالک)</h4>' + (state.remote.adminsPending ? '<p class="small" style="color:var(--out)">تغییرات هنوز منتشر نشده؛ روی این گوشی اعمال شده ولی گوشی‌های دیگر تا «انتشار تغییرات» نمی‌بینند.</p>' : '') + '<p class="muted small" style="line-height:1.9">هر مدیر فقط به بخش‌هایی که اینجا روشن می‌کنید دسترسی دارد. تغییرات بعد از «انتشار تغییرات» روی همه‌ی گوشی‌ها اعمال می‌شود.</p></div>' +
       (draft.length ? draft.map((e, i) => '<div class="card glass"><div class="between"><b dir="ltr">' + esc(e.name) + '</b><button class="chip danger" data-act="admDel" data-i="' + i + '">حذف</button></div>' + PERMS.map(pm => '<div class="rowbtn static"><span class="lbl">' + pm[1] + '</span><button class="sw ' + ((e.perms || {})[pm[0]] ? 'on' : '') + '" data-act="admPerm" data-i="' + i + '" data-k="' + pm[0] + '" role="switch"><i></i></button></div>').join('') + '</div>').join('') : '<p class="muted c">مدیری ثبت نشده</p>') +
       '<div class="card glass"><h4>افزودن مدیر</h4><label class="fld"><span>نام کاربری</span><input id="admNewUser" dir="ltr" autocapitalize="off" autocomplete="off"></label><label class="fld"><span>رمز عبور</span><input id="admNewPass" type="password" dir="ltr" autocomplete="new-password"></label><button class="btn ghost" data-act="admAdd">افزودن به فهرست</button></div>' +
       '<div class="card glass">' + tokField() + '<button class="btn" data-act="admPublishAdmins">انتشار تغییرات</button><pre id="admOut" class="pre"></pre></div>';
@@ -84,18 +85,30 @@ export function adminView(tab) {
   }
   return bar + body;
 }
-const tokField = () => '<label class="fld"><span>توکن گیت‌هاب (فقط روی همین گوشی ذخیره می‌شود)</span><input id="annTok" type="password" dir="ltr" autocomplete="off" placeholder="github_pat_…"></label>';
+const tokField = () => '<label class="fld"><span>توکن گیت‌هاب (فقط روی همین گوشی ذخیره می‌شود)</span><input id="annTok" type="password" dir="ltr" autocomplete="off" placeholder="github_pat_…"></label><small id="tokState" class="muted"></small><div class="row2"><button type="button" class="btn ghost" data-act="admTokCheck">بررسی توکن</button><button type="button" class="btn ghost" data-act="admTokDel">حذف توکن</button></div>';
 const out = (id, t) => { const e = $(id); if (e) e.textContent = t; };
 const b64 = s => btoa(unescape(encodeURIComponent(s)));
+async function ghErr(r) { let m = ''; try { m = (await r.json()).message || ''; } catch (e) { /* ignore */ } return r.status + (m ? ' - ' + m : ''); }
 async function ghPut(path, obj, token) {
   const url = 'https://api.github.com/repos/' + GITHUB_REPO + '/contents/' + path, H = { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
-  let sha; const g = await fetch(url, { headers: H, cache: 'no-store' }); if (g.ok) sha = (await g.json()).sha;
+  let sha; const g = await fetch(url, { headers: H, cache: 'no-store' });
+  if (g.ok) sha = (await g.json()).sha; else if (g.status !== 404) throw new Error(await ghErr(g));
   const body = { message: 'update ' + path, content: b64(JSON.stringify(obj, null, 2)) }; if (sha) body.sha = sha;
   const r = await fetch(url, { method: 'PUT', headers: H, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error('http ' + r.status);
+  if (!r.ok) throw new Error(await ghErr(r));
 }
 const ghPublish = (announcement, token) => ghPut('data/announce.json', { announcement: announcement }, token);
-async function getToken() { let t = ($('#annTok') && $('#annTok').value.trim()) || ''; if (!t) { try { t = (await Preferences.get({ key: 'kifnet7_gh' })).value || ''; } catch (e) { /* ignore */ } } return t; }
+async function savedToken() { try { return (await Preferences.get({ key: 'kifnet7_gh' })).value || ''; } catch (e) { return ''; } }
+async function getToken() {
+  const typed = ($('#annTok') && $('#annTok').value.trim()) || '';
+  if (typed && typed !== '••••••••') { try { await Preferences.set({ key: 'kifnet7_gh', value: typed }); } catch (e) { /* ignore */ } return typed; }
+  return savedToken();
+}
+// called after the admin page is drawn: shows that a token is already saved (it is never cleared by the app)
+export async function afterAdminRender() {
+  const f = $('#annTok'); if (!f) return;
+  const t = await savedToken(); if (t && !f.value) { f.value = '••••••••'; const h = $('#tokState'); if (h) h.textContent = 'توکن ذخیره شده است ✓ (تا وقتی خودتان حذف نکنید می‌ماند)'; }
+}
 import { rerender } from './nav.js';
 const rerenderAdmin = () => rerender();
 export const adminActions = {
@@ -112,8 +125,8 @@ export const adminActions = {
     if (!tok) return toast('توکن گیت‌هاب را وارد کنید');
     if (!REPO_CONFIGURED) return toast('ریپوی نسخه‌ها در config.js تنظیم نشده');
     out('#admOut', 'در حال انتشار…');
-    try { await ghPublish({ id: String(Date.now()), title: title, body: body }, tok); await Preferences.set({ key: 'kifnet7_gh', value: tok }); out('#admOut', 'منتشر شد. کاربران با اولین بازشدن برنامه می‌بینند.'); log('announcement published'); }
-    catch (e) { out('#admOut', 'انتشار ناموفق بود (' + (e.message || e) + '). توکن باید به ریپوی نسخه‌ها دسترسی Contents: Read and write داشته باشد.'); }
+    try { await ghPublish({ id: String(Date.now()), title: title, body: body }, tok); state.remote.announcement = { id: String(Date.now()), title: title, body: body }; save(); out('#admOut', 'منتشر شد ✓\nکاربران حداکثر تا چند دقیقه بعد، با اولین بازشدن برنامه می‌بینند (کش گیت‌هاب).'); log('announcement published'); }
+    catch (e) { out('#admOut', 'انتشار ناموفق بود:\n' + (e.message || e) + '\n\nراهنما: «بررسی توکن» را بزنید. توکن باید برای ریپوی ' + GITHUB_REPO + ' دسترسی Contents: Read and write داشته باشد.'); }
   },
   async admAnnClear() {
     if (!can('ann')) return;
@@ -128,25 +141,39 @@ export const adminActions = {
   admJson() { dl('kifnet-backup.json', JSON.stringify(state, null, 2), 'application/json;charset=utf-8'); },
   admImport() { const f = $('#admFile'); f.onchange = () => { const r = new FileReader(); r.onload = () => { try { const s = normalize(JSON.parse(r.result)); confirmSheet('بازیابی', 'داده‌های فعلی با فایل جایگزین شود؟ (یک نسخه‌ی ایمنی از داده‌ی فعلی نگه‌داشته می‌شود)', 'بازیابی', async () => { await replaceState(s); toast('بازیابی شد'); location.reload(); }); } catch (e) { toast('فایل نامعتبر است'); } }; r.readAsText(f.files[0]); }; f.click(); },
   admClearLog() { state.logs = []; save(); },
-  admPerm(el) { if (!session || !session.owner) return; const e = draft[+el.dataset.i]; e.perms = e.perms || {}; e.perms[el.dataset.k] = !e.perms[el.dataset.k]; el.classList.toggle('on', !!e.perms[el.dataset.k]); },
-  admDel(el) { if (!session || !session.owner) return; const e = draft[+el.dataset.i]; confirmSheet('حذف مدیر', 'مدیر «' + e.name + '» حذف شود؟ (بعد از «انتشار تغییرات» اعمال می‌شود)', 'حذف', () => { draft.splice(+el.dataset.i, 1); rerenderAdmin(); }, true); },
+  async admTokCheck() {
+    const tok = await getToken(); if (!tok) return toast('اول توکن را وارد کنید');
+    out('#admOut', 'در حال بررسی…');
+    try {
+      const r = await fetch('https://api.github.com/repos/' + GITHUB_REPO, { headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+      if (!r.ok) return out('#admOut', 'توکن/ریپو مشکل دارد: ' + await ghErr(r) + '\nریپو: ' + GITHUB_REPO);
+      const j = await r.json(); const push = j.permissions && j.permissions.push;
+      out('#admOut', 'ریپو: ' + j.full_name + (j.private ? ' (خصوصی)' : ' (عمومی)') + '\nدسترسی نوشتن: ' + (push ? 'دارد ✓' : 'ندارد ✗ — در ساخت توکن، Contents را روی Read and write بگذارید'));
+    } catch (e) { out('#admOut', 'خطای شبکه: ' + (e.message || e)); }
+  },
+  async admTokDel() { try { await Preferences.remove({ key: 'kifnet7_gh' }); } catch (e) { /* ignore */ } const f = $('#annTok'); if (f) f.value = ''; const h = $('#tokState'); if (h) h.textContent = 'توکن حذف شد'; },
+  admPerm(el) { if (!session || !session.owner) return; const e = draft[+el.dataset.i]; e.perms = e.perms || {}; e.perms[el.dataset.k] = !e.perms[el.dataset.k]; el.classList.toggle('on', !!e.perms[el.dataset.k]); syncLocal(); },
+  admDel(el) { if (!session || !session.owner) return; const e = draft[+el.dataset.i]; confirmSheet('حذف مدیر', 'مدیر «' + e.name + '» حذف شود؟ (بعد از «انتشار تغییرات» اعمال می‌شود)', 'حذف', () => { draft.splice(+el.dataset.i, 1); syncLocal(); rerenderAdmin(); }, true); },
   admAdd() {
     if (!session || !session.owner) return;
     const u = $('#admNewUser').value.trim(), p = $('#admNewPass').value;
     if (!/^[A-Za-z0-9_.]{3,20}$/.test(u)) return toast('نام کاربری فقط حروف انگلیسی/عدد (۳ تا ۲۰ کاراکتر)');
     if (p.length < 6) return toast('رمز حداقل ۶ کاراکتر باشد');
     if (draft.some(e => (e.name || '').toLowerCase() === u.toLowerCase())) return toast('این نام کاربری تکراری است');
-    const salt = randomHex(16);
-    draft.push({ name: u, salt: salt, rounds: HASH_ROUNDS, user: hashSecret(u.toLowerCase(), salt + ':u', HASH_ROUNDS), pass: hashSecret(p, salt + ':p', HASH_ROUNDS), perms: {} });
-    toast('به فهرست اضافه شد؛ دسترسی‌ها را روشن و منتشر کنید'); rerenderAdmin();
+    toast('در حال ثبت مدیر…');
+    setTimeout(() => {
+      const salt = randomHex(16);
+      draft.push({ name: u, salt: salt, rounds: HASH_ROUNDS, user: hashSecret(u.toLowerCase(), salt + ':u', HASH_ROUNDS), pass: hashSecret(p, salt + ':p', HASH_ROUNDS), perms: {} });
+      syncLocal(); toast('مدیر «' + u + '» ثبت شد. دسترسی‌هایش را روشن کنید و «انتشار تغییرات» را بزنید'); rerenderAdmin();
+    }, 60);
   },
   async admPublishAdmins() {
     if (!session || !session.owner) return;
     const tok = await getToken(); if (!tok) return toast('توکن گیت‌هاب را وارد کنید');
     if (!REPO_CONFIGURED) return toast('ریپوی نسخه‌ها در config.js تنظیم نشده');
     out('#admOut', 'در حال انتشار…');
-    try { await ghPut('data/admins.json', { admins: draft }, tok); await Preferences.set({ key: 'kifnet7_gh', value: tok }); state.remote.admins = JSON.parse(JSON.stringify(draft)); save(); out('#admOut', 'منتشر شد. تغییرات با ورود بعدی هر مدیر اعمال می‌شود.'); log('admins published'); }
-    catch (e) { out('#admOut', 'انتشار ناموفق بود (' + (e.message || e) + '). توکن باید به ریپوی نسخه‌ها دسترسی Contents: Read and write داشته باشد.'); }
+    try { await ghPut('data/admins.json', { admins: draft }, tok); await Preferences.set({ key: 'kifnet7_gh', value: tok }); state.remote.admins = JSON.parse(JSON.stringify(draft)); state.remote.adminsPending = false; save(); out('#admOut', 'منتشر شد ✓ تغییرات با ورود بعدی هر مدیر اعمال می‌شود.'); log('admins published'); }
+    catch (e) { out('#admOut', 'انتشار ناموفق بود:\n' + (e.message || e) + '\n\nراهنما: «بررسی توکن» را بزنید. توکن باید برای ریپوی ' + GITHUB_REPO + ' دسترسی Contents: Read and write داشته باشد.'); }
   }
 };
 

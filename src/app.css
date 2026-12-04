@@ -147,3 +147,20 @@ html,body{overscroll-behavior:none;touch-action:manipulation}
 /* money amounts keep the minus sign on the left */
 .hero .big{direction:ltr;unicode-bidi:isolate;text-align:right}
 .hrow b,.stats b,.between>b,.acc>b,.mk b,.crow b,.kv b{direction:ltr;unicode-bidi:isolate}
+
+/* ===== v7.2 ===== */
+/* keypad: slim round keys (not stretched) */
+.gatebox .pad{display:grid;grid-template-columns:repeat(3,62px);grid-auto-rows:62px;gap:14px 20px;justify-content:center;max-width:none;margin:6px auto 12px;direction:ltr}
+.gatebox .pad button{width:62px;height:62px;border-radius:50%;background:transparent;border:1.5px solid var(--line);font-size:22px;font-weight:600;color:var(--ink);padding:0;display:flex;align-items:center;justify-content:center}
+.gatebox .pad button:active{background:var(--brand);color:#fff;border-color:var(--brand)}
+.gatebox .pad span{width:62px;height:62px}
+.dots{margin:14px 0 18px}.dots i{width:12px;height:12px}
+/* profile photo */
+.avatar{overflow:hidden}.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.avatarbtn{padding:0;border-radius:50%;width:44px;height:44px;display:block;flex:none}.avatarbtn .avatar{width:44px;height:44px}
+.photoRow{margin-top:12px;justify-content:center;grid-auto-flow:column;grid-auto-columns:auto;gap:8px}
+.top.home{gap:10px}
+.ann .grow{min-width:0}
+/* bottom bar stays put even when the page is pulled past its edge */
+html,body,#app{position:fixed;left:0;right:0;top:0;bottom:0;overflow:hidden;overscroll-behavior:none}
+#view{overscroll-behavior-y:none;-webkit-overscroll-behavior-y:none}

@@ -10,7 +10,7 @@ export function defaults() {
     v: 7,
     profile: { name: '', username: '', phone: '', createdAt: new Date().toISOString() },
     security: { pinHash: '', pinSalt: '', pwHash: '', pwSalt: '', biometric: false, lockAfter: 60, fails: 0, lockUntil: 0, pwFails: 0, pwLockUntil: 0, adminFails: 0, adminLockUntil: 0 },
-    settings: { theme: '#123f8a', mode: 'system', unit: 'rial', digits: 'fa', autoUpdate: true, notify: true, hideBalance: false, smsAuto: true },
+    settings: { theme: '#123f8a', mode: 'system', unit: 'rial', digits: 'fa', autoUpdate: true, notify: true, reminder: true, hideBalance: false, smsAuto: true },
     accounts: [{ id: uid(), name: 'کیف اصلی', type: 'کیف پول', balance: 0, card: '' }],
     transactions: [], budgets: [], obligations: [], notes: '',
     market: { items: {}, updated: null, history: [] },

@@ -6,10 +6,10 @@ import { nav, cur, go, tab, back, rerender, env } from './nav.js';
 import { VIEWS } from './views.js';
 import { CATS } from './config.js';
 import { hashSecret, randomHex, safeEqual } from './sha.js';
-import { adminActions, openAdminLogin } from './admin.js';
+import { adminActions, openAdminLogin, afterAdminRender } from './admin.js';
 import { refreshMarket } from './market.js';
 import { checkUpdate, fetchRemoteConfig } from './updater.js';
-import { notify, readSms, smsSupported, onBack, onResume, onPause, exitApp, saveFile, askNotifyPermission, biometricAvailable, biometricAuth, canSelfUpdate, downloadAndInstall, platform } from './native.js';
+import { notify, readSms, smsSupported, onBack, onResume, onPause, exitApp, saveFile, askNotifyPermission, biometricInfo, biometricAuth, canSelfUpdate, downloadAndInstall, platform, isNative, readClipboard, setDailyReminder } from './native.js';
 import { parseBankSms, smsKey } from './sms.js';
 import { exportRows, toCsv, toXlsx, toPdf, rangeLabel } from './export.js';
 
@@ -32,6 +32,7 @@ function render() {
   const fn = VIEWS[c.name] || VIEWS.home;
   v.innerHTML = fn();
   v.scrollTop = c.keepScroll ? top : 0;
+  if (c.name === 'admin') afterAdminRender();
   const isTab = TABS.indexOf(c.name) > -1 && nav.stack.length === 1;
   $('#nav').classList.toggle('hidden', !isTab);
   $$('#nav [data-to]').forEach(b => b.classList.toggle('on', b.dataset.to === c.name));
@@ -93,15 +94,11 @@ function offerBiometric(after) {
   if (!env.bio || !state.security.pinHash) return after();
   openGate('<div class="gatebox glass">' + logoImgs + '<h3>ورود سریع</h3><p class="muted">می‌خواهید با اثر انگشت یا چهره وارد شوید؟</p><button class="btn" id="bioYes">فعال‌سازی</button><button class="btn ghost" id="bioNo">فعلاً نه</button></div>');
   $('#bioNo').addEventListener('click', after);
-  $('#bioYes').addEventListener('click', async () => { if (await biometricAuth('فعال‌سازی ورود سریع')) { state.security.biometric = true; save(); toast('ورود با اثر انگشت/چهره فعال شد'); } else toast('تأیید نشد'); after(); });
+  $('#bioYes').addEventListener('click', async () => { const r = await biometricAuth('فعال‌سازی ورود سریع'); if (r.ok) { state.security.biometric = true; save(); toast('ورود با اثر انگشت/چهره فعال شد'); } else toast('تأیید نشد (' + r.err + ')'); after(); });
 }
-function finishSetup() { closeGate(); rerender(); }
+function finishSetup() { closeGate(); rerender(); if (state.settings.reminder) setDailyReminder(true); }
 function startOnboarding(prefill) { accountForm(prefill, () => createPin(() => offerBiometric(() => { finishSetup(); background(); }))); }
 
-async function tryBio() {
-  if (!state.security.biometric || !env.bio) return;
-  if (await biometricAuth('ورود به کیف‌نت')) closeGate();
-}
 function showLock(onUnlock) {
   if (!state.security.pinHash || locked) return; locked = true;
   const sec = state.security, unlocked = () => { closeGate(); if (onUnlock) onUnlock(); };
@@ -109,11 +106,11 @@ function showLock(onUnlock) {
     if (sec.lockUntil > Date.now()) { toast('چند ثانیه صبر کنید'); return fail(); }
     if (safeEqual(hashSecret(pin, sec.pinSalt, PIN_ROUNDS), sec.pinHash)) { sec.fails = 0; save(); unlocked(); }
     else { sec.fails++; if (sec.fails >= 5) { sec.lockUntil = Date.now() + 30000; sec.fails = 0; } save(); toast('رمز نادرست است'); fail(); }
-  }, (sec.biometric && env.bio ? '<button class="link" id="bioBtn">ورود با اثر انگشت / چهره</button>' : '') + '<button class="link" id="forgotPin">فراموشی رمز</button>', () => {
-    const b = $('#bioBtn'); if (b) b.addEventListener('click', () => { biometricAuth('ورود به کیف‌نت').then(ok => { if (ok) unlocked(); }); });
+  }, (sec.biometric && isNative ? '<button class="link" id="bioBtn">ورود با اثر انگشت / چهره</button>' : '') + '<button class="link" id="forgotPin">فراموشی رمز</button>', () => {
+    const b = $('#bioBtn'); if (b) b.addEventListener('click', () => { biometricAuth('ورود به کیف‌نت').then(r => { if (r.ok) unlocked(); else toast('تأیید نشد (' + r.err + ')'); }); });
     const f = $('#forgotPin'); if (f) f.addEventListener('click', () => forgotPin(unlocked));
   });
-  if (sec.biometric && env.bio) biometricAuth('ورود به کیف‌نت').then(ok => { if (ok && locked) unlocked(); });
+  if (sec.biometric && isNative) setTimeout(() => { biometricAuth('ورود به کیف‌نت').then(r => { if (r.ok && locked) unlocked(); }); }, 350);
 }
 // Forgot PIN: prove who you are with the account username + password, then choose a new PIN. NOTHING is erased.
 function forgotPin(unlocked) {
@@ -223,12 +220,23 @@ const A = Object.assign({}, adminActions, {
   delAcc(el) { confirmSheet('حذف حساب', 'تراکنش‌های این حساب هم حذف می‌شود.', 'حذف', () => { const id = el.dataset.id; state.accounts = state.accounts.filter(a => a.id !== id); state.transactions = state.transactions.filter(t => t.accountId !== id && t.toAccountId !== id); state.budgets = state.budgets.filter(b => b.accountId !== id); save(); rerender(); }, true); },
   newBudget() { budgetForm(); }, delBudget(el) { state.budgets = state.budgets.filter(b => b.id !== el.dataset.id); save(); rerender(); },
   newOb() { obForm(); }, obDone(el) { const o = state.obligations.find(x => x.id === el.dataset.id); o.done = !o.done; save(); rerender(); }, obDel(el) { state.obligations = state.obligations.filter(o => o.id !== el.dataset.id); save(); rerender(); },
-  toggle(el) { const k = el.dataset.k; state.settings[k] = !state.settings[k]; save(); if (k === 'notify' && state.settings[k]) askNotifyPermission(); rerender(); },
+  async toggle(el) { const k = el.dataset.k; state.settings[k] = !state.settings[k]; save(); if (k === 'notify' && state.settings[k]) askNotifyPermission(); if (k === 'reminder') { const ok = await setDailyReminder(state.settings.reminder); if (state.settings.reminder) toast(ok ? 'یادآور هر شب ساعت ۰۰:۰۰ فعال شد' : 'اجازه‌ی اعلان داده نشد'); } rerender(); },
+  themeToggle() { const dark = document.documentElement.getAttribute('data-theme') === 'dark'; state.settings.mode = dark ? 'light' : 'dark'; applyTheme(); save(); rerender(); },
+  pickPhoto() { $('#photoFile').click(); },
+  delPhoto() { state.profile.photo = ''; save(); rerender(); },
+  clipAdd() { const c = env.clip; if (!c) return; addSms({ p: c.p, body: c.text, date: Date.now(), key: c.key }); state.sms.clipSeen = c.key; env.clip = null; save(); toast('تراکنش ثبت شد'); rerender(); },
+  clipDismiss() { if (env.clip) state.sms.clipSeen = env.clip.key; env.clip = null; save(); rerender(); },
   setPref(el) { state.settings[el.dataset.k] = el.dataset.v; applyCfg(); applyTheme(); save(); rerender(); },
   lockAfter(el) { state.security.lockAfter = +el.dataset.v; save(); rerender(); },
   pinSet() { createPin(() => { closeGate(); rerender(); }, true); },
   pinOff() { confirmSheet('حذف رمز', 'قفل برنامه غیرفعال شود؟', 'حذف رمز', () => { state.security.pinHash = ''; state.security.pinSalt = ''; state.security.biometric = false; save(); rerender(); }); },
-  async bioToggle() { if (state.security.biometric) { state.security.biometric = false; save(); return rerender(); } if (await biometricAuth('فعال‌سازی ورود سریع')) { state.security.biometric = true; save(); toast('فعال شد'); } else toast('تأیید نشد'); rerender(); },
+  async bioToggle() {
+    if (state.security.biometric) { state.security.biometric = false; save(); return rerender(); }
+    if (!env.bio) { const i = await biometricInfo(); env.bio = i.available; env.bioReason = i.reason; if (!i.available) { toast('اثر انگشت در دسترس نیست: ' + (i.reason || 'در تنظیمات گوشی یک اثر انگشت ثبت کنید')); return rerender(); } }
+    const r = await biometricAuth('فعال‌سازی ورود سریع');
+    if (r.ok) { state.security.biometric = true; save(); toast('ورود با اثر انگشت/چهره فعال شد'); } else toast('تأیید نشد (' + r.err + ')');
+    rerender();
+  },
   pwChange() { pwForm(); },
   mkSet(el) { cur().params = { key: el.dataset.key, per: el.dataset.per }; rerender(); },
   async mkRefresh(el) { el.disabled = true; toast('در حال دریافت نرخ‌ها…'); const r = await refreshMarket(); toast(r.ok ? 'نرخ‌ها بروزرسانی شد (' + d2(r.count) + ' مورد)' : 'دریافت نرخ ممکن نشد؛ اینترنت/فیلترشکن را بررسی کنید'); rerender(); },
@@ -261,14 +269,19 @@ const A = Object.assign({}, adminActions, {
     } catch (e) { ui(0, 'دانلود ناموفق بود؛ اینترنت را بررسی و دوباره تلاش کنید'); log('update failed: ' + (e && e.message)); }
     updating = false; const bt = $('#updBtn'); if (bt) bt.disabled = false;
   },
-  async checkUpd(el) { el.disabled = true; const r = await checkUpdate({ silentNotify: true }); el.disabled = false; toast(r.error === 'repo' ? 'آدرس ریپو در config.js تنظیم نشده' : r.error ? 'بررسی ممکن نشد' : r.newer ? 'نسخه جدید پیدا شد' : 'برنامه به‌روز است'); rerender(); },
+  async checkUpd(el) { el.disabled = true; const r = await checkUpdate({ silentNotify: true }); el.disabled = false; toast(r.error === 'store' ? 'بروزرسانی این نسخه از طریق فروشگاه (مایکت/بازار) انجام می‌شود' : r.error === 'repo' ? 'آدرس ریپو در config.js تنظیم نشده' : r.error ? 'بررسی ممکن نشد' : r.newer ? 'نسخه جدید پیدا شد' : 'برنامه به‌روز است'); rerender(); },
   verTap() { const c = cur(); c.taps = (c.taps || 0) + 1; clearTimeout(c.tt); c.tt = setTimeout(() => { c.taps = 0; }, 2500); if (c.taps >= 7) { c.taps = 0; openAdminLogin(() => { go('admin', { tab: 'over' }); }); } },
   adminTab(el) { cur().params = { tab: el.dataset.tab }; rerender(); },
   smsScan() { toast('در حال خواندن…'); smsScan(true); },
   smsAdd(el) { const items = cur().params.items, m = items.splice(+el.dataset.i, 1)[0]; addSms(m); state.sms.pending = items.length; save(); toast('تراکنش ثبت شد'); rerender(); },
   smsAll() { const items = cur().params.items; items.forEach(addSms); state.sms.pending = 0; cur().params.items = []; save(); toast('همه ثبت شد'); rerender(); },
-  smsParse() { const t = $('#smsPaste').value, p = parseBankSms(t, ''); if (!p) return toast('پیامک بانکی شناخته نشد'); addSms({ p: p, body: t, date: Date.now(), key: smsKey({ address: 'paste', date: Date.now(), body: t }) }); save(); $('#smsPaste').value = ''; toast('تراکنش ثبت شد'); },
-  async smsClip() { try { const t = await navigator.clipboard.readText(); $('#smsPaste').value = t; } catch (e) { toast('اجازه‌ی دسترسی به کلیپ‌بورد نیست؛ دستی بچسبانید'); } }
+  smsParse() {
+    const t = $('#smsPaste').value.trim(); if (!t) return toast('اول متن پیامک را بچسبانید');
+    const p = parseBankSms(t, '');
+    if (!p) { const nums = (toEn(t).replace(/[,٬،]/g, '').match(/\d{4,}/g) || []).map(Number); toast('پیامک را کامل نشناختم؛ فرم دستی باز شد'); return txForm('expense', { type: 'expense', amount: nums[0] || 0, title: 'پیامک بانکی', category: 'سایر', accountId: state.accounts[0].id, toAccountId: '', note: t.slice(0, 120), date: new Date().toISOString(), src: 'sms' }); }
+    addSms({ p: p, body: t, date: Date.now(), key: smsKey({ address: 'paste', date: Date.now(), body: t }) }); save(); $('#smsPaste').value = ''; toast('تراکنش ثبت شد');
+  },
+  async smsClip() { const t = await readClipboard(); if (t) { $('#smsPaste').value = t; toast('چسبانده شد'); } else toast('کلیپ‌بورد خالی است؛ ابتدا پیامک را کپی کنید'); }
 });
 
 function bindEvents() {
@@ -285,14 +298,41 @@ function bindEvents() {
     if (t.id === 'notesInput') { state.notes = t.value; save(); }
     if (t.matches && t.matches('[data-money]')) refreshMoney(t.closest('.money'));
   });
+  document.addEventListener('change', e => { if (e.target.id === 'photoFile' && e.target.files && e.target.files[0]) setPhoto(e.target.files[0]); });
   $('#addBtn').addEventListener('click', () => txForm('expense'));
   onBack(() => { if (locked) return; const pk = document.querySelector('.pick'); if (pk) return pk.remove(); if (sheetOpen()) closeSheet(); else if (!back()) { if (cur().name !== 'home') tab('home'); else exitApp(); } });
   onPause(() => { lastPause = Date.now(); });
   onResume(() => {
     if (state.security.pinHash && lastPause && (Date.now() - lastPause) / 1000 >= state.security.lockAfter) showLock();
-    background();
+    background(); if (!locked) checkClipboard();
   });
   if (window.matchMedia) { try { matchMedia('(prefers-color-scheme: dark)').addListener(applyTheme); } catch (e) { /* ignore */ } }
+}
+
+// ---------- profile photo (resized and stored with the app data) ----------
+function setPhoto(file) {
+  const r = new FileReader();
+  r.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const S = 320, c = document.createElement('canvas'); c.width = S; c.height = S; const g = c.getContext('2d');
+      const m = Math.min(img.width, img.height), sx = (img.width - m) / 2, sy = (img.height - m) / 2;
+      g.drawImage(img, sx, sy, m, m, 0, 0, S, S);
+      state.profile.photo = c.toDataURL('image/jpeg', 0.85); save(); toast('عکس پروفایل ذخیره شد'); rerender();
+    };
+    img.onerror = () => toast('این عکس خوانده نشد'); img.src = r.result;
+  };
+  r.readAsDataURL(file);
+}
+// ---------- bank SMS copied to the clipboard -> offer to add ----------
+async function checkClipboard() {
+  try {
+    const t = (await readClipboard() || '').trim(); if (t.length < 15 || t.length > 900) return;
+    const key = smsKey({ address: 'clip', date: 0, body: t });
+    if (state.sms.imported[key] || state.sms.clipSeen === key) return;
+    const p = parseBankSms(t, ''); if (!p) return;
+    env.clip = { text: t, p: p, key: key }; if (nav.stack.length === 1 && cur().name === 'home' && !sheetOpen()) rerender();
+  } catch (e) { /* ignore */ }
 }
 
 // ---------- background jobs ----------
@@ -314,12 +354,14 @@ async function background() {
 
 async function boot() {
   await loadState(); applyTheme(); bindSheet(); bindEvents();
-  env.bio = await biometricAvailable();
+  { const bi = await biometricInfo(); env.bio = bi.available; env.bioReason = bi.reason; }
   const afterUnlock = () => { if (!state.profile.username) startOnboarding(state.profile.name); else { render(); background(); } };
   if (!state.profile.username) {
     // new user, or someone who used an older version: create the account (existing data is kept)
     if (state.security.pinHash) { render(); showLock(() => startOnboarding(state.profile.name)); } else startOnboarding(state.profile.name);
   } else { render(); if (state.security.pinHash) showLock(); background(); }
+  if (state.profile.username && state.settings.reminder) setDailyReminder(true);
+  if (state.profile.username && !state.security.pinHash) checkClipboard();
   setTimeout(() => { const s = $('#splash'); if (s) { s.classList.add('out'); setTimeout(() => s.remove(), 500); } }, 700);
 }
 boot().catch(e => { document.body.insertAdjacentHTML('beforeend', '<pre style="position:fixed;left:0;right:0;top:0;bottom:0;background:#fff;color:#c00;padding:16px;z-index:99;direction:ltr;white-space:pre-wrap">' + esc(e && e.stack || e) + '</pre>'); });

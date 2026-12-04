@@ -1,17 +1,18 @@
 // src/updater.js — update check (reads the public Releases of your repo through the GitHub API) + remote announcement
 import { state, save, log } from './store.js';
-import { RELEASES_API, REMOTE_CONFIG_URL, REPO_CONFIGURED, APP_VERSION } from './config.js';
+import { RELEASES_API, REMOTE_CONFIG_URL, REPO_CONFIGURED, APP_VERSION, STORE_BUILD } from './config.js';
 import { cmpVersion } from './util.js';
 import { notify } from './native.js';
 
 export async function checkUpdate(opts) {
   opts = opts || {};
+  if (STORE_BUILD) return { error: 'store' };
   if (!REPO_CONFIGURED) return { error: 'repo' };
   try {
     const r = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
     if (!r.ok) throw new Error('http ' + r.status);
     const j = await r.json();
-    const apk = (j.assets || []).filter(a => /\.apk$/i.test(a.name) && !/-sms\.apk$/i.test(a.name))[0] || (j.assets || []).filter(a => /\.apk$/i.test(a.name))[0];
+    const apk = (j.assets || []).filter(a => /\.apk$/i.test(a.name) && !/-(sms|store)\.apk$/i.test(a.name))[0] || (j.assets || []).filter(a => /\.apk$/i.test(a.name))[0];
     const info = { version: String(j.tag_name || '').replace(/^v/i, ''), notes: String(j.body || '').trim(), url: apk ? apk.browser_download_url : '', size: apk ? apk.size : 0, date: j.published_at || '' };
     state.update.lastCheck = Date.now();
     const newer = cmpVersion(info.version, APP_VERSION) > 0 && !!info.url;
