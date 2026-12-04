@@ -85,11 +85,12 @@ if (platform === 'android') {
     patch(mf, '<manifest xmlns:android="http://schemas.android.com/apk/res/android">', '<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">\n    <uses-sdk tools:overrideLibrary="org.apache.cordova" />');
     patch(mf, 'android:allowBackup="true"', 'android:allowBackup="true"\n        android:usesCleartextTraffic="false"');
     // READ_SMS is added ONLY for sms builds (KIF_SMS=1). Without it, Google Play Protect does not block the install.
+    const installLine = process.env.KIF_STORE === '1' ? '' : '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />';
     const smsLine = process.env.KIF_SMS === '1' ? '\n    <uses-permission android:name="android.permission.READ_SMS" />' : '';
     patch(mf, '<uses-permission android:name="android.permission.INTERNET" />',
 `<uses-permission android:name="android.permission.INTERNET" />${smsLine}
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+${installLine}
     <uses-feature android:name="android.hardware.telephony" android:required="false" />`);
   }
   sh('npx cap sync android');
