@@ -31,7 +31,7 @@ export async function notify(title, body, id) {
       let p = await LocalNotifications.checkPermissions();
       if (p.display !== 'granted') p = await LocalNotifications.requestPermissions();
       if (p.display !== 'granted') return false;
-      await LocalNotifications.schedule({ notifications: [{ id: id || (Date.now() % 2147483000), title: title, body: body, smallIcon: 'ic_stat_kif', largeIcon: 'ic_large_kif' }] });
+      await LocalNotifications.schedule({ notifications: [{ id: id || (Date.now() % 2147483000), title: title, body: body, smallIcon: 'ic_stat_kif' }] });
       return true;
     }
     if ('Notification' in window) {
@@ -75,20 +75,52 @@ export async function readClipboard() {
   } catch (e) { return ''; }
 }
 
-// ---------- daily reminder (00:00) ----------
-const REMINDER_ID = 4001;
+// ---------- daily reminder (every night 00:00) ----------
+// Android delays repeating "cron" alarms in Doze / battery saver, so we schedule 30 separate one-shot alarms
+// (one per coming midnight) and refill them every time the app is opened. One-shot alarms wake the phone.
+const REMINDER_OLD = 4001, REMINDER_BASE = 4100, REMINDER_DAYS = 30, REMINDER_TEST = 4999;
+const REMINDER_BODY = 'دخل و خرج امروزت رو ثبت کردی؟ همین حالا ثبت کن تا یادت نره.';
 export async function setDailyReminder(on) {
+  if (!isNative) return 0;
+  try {
+    const ids = [{ id: REMINDER_OLD }]; for (let i = 0; i < REMINDER_DAYS; i++) ids.push({ id: REMINDER_BASE + i });
+    await LocalNotifications.cancel({ notifications: ids });
+    if (!on) return 0;
+    let p = await LocalNotifications.checkPermissions();
+    if (p.display !== 'granted') p = await LocalNotifications.requestPermissions();
+    if (p.display !== 'granted') return -1;
+    const list = [];
+    for (let i = 0; i < REMINDER_DAYS; i++) {
+      const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 1 + i);
+      list.push({ id: REMINDER_BASE + i, title: 'کیف‌نت', body: REMINDER_BODY, smallIcon: 'ic_stat_kif', schedule: { at: d, allowWhileIdle: true } });
+    }
+    await LocalNotifications.schedule({ notifications: list });
+    return list.length;
+  } catch (e) { return -2; }
+}
+export async function testReminder() {
   if (!isNative) return false;
   try {
-    await LocalNotifications.cancel({ notifications: [{ id: REMINDER_ID }] });
-    if (!on) return true;
     let p = await LocalNotifications.checkPermissions();
     if (p.display !== 'granted') p = await LocalNotifications.requestPermissions();
     if (p.display !== 'granted') return false;
-    await LocalNotifications.schedule({ notifications: [{ id: REMINDER_ID, title: 'کیف‌نت', body: 'دخل و خرج امروزت رو ثبت کردی؟ همین حالا ثبت کن تا یادت نره.', smallIcon: 'ic_stat_kif', largeIcon: 'ic_large_kif', schedule: { on: { hour: 0, minute: 0 }, allowWhileIdle: true } }] });
+    await LocalNotifications.schedule({ notifications: [{ id: REMINDER_TEST, title: 'کیف‌نت', body: 'آزمایش یادآور: این پیام باید ۱ دقیقه بعد از زدن دکمه برسد.', smallIcon: 'ic_stat_kif', schedule: { at: new Date(Date.now() + 60000), allowWhileIdle: true } }] });
     return true;
   } catch (e) { return false; }
 }
+export async function reminderStatus() {
+  const st = { perm: 'نامشخص', pending: 0, exact: null };
+  if (!isNative) return st;
+  try { st.perm = (await LocalNotifications.checkPermissions()).display; } catch (e) { /* ignore */ }
+  try { st.pending = ((await LocalNotifications.getPending()).notifications || []).length; } catch (e) { /* ignore */ }
+  if (platform === 'android') { try { st.exact = (await AppUpdater.exactAlarm()).granted; } catch (e) { /* ignore */ } }
+  return st;
+}
+export const sys = {
+  requestExactAlarm: () => AppUpdater.requestExactAlarm().catch(() => {}),
+  openBatterySettings: () => AppUpdater.openBatterySettings().catch(() => {}),
+  openAppSettings: () => AppUpdater.openAppSettings().catch(() => {})
+};
 
 // ---------- in-app update (downloads the APK inside the app, then opens the system installer) ----------
 export const canSelfUpdate = platform === 'android';

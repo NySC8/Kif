@@ -9,7 +9,7 @@ import { hashSecret, randomHex, safeEqual } from './sha.js';
 import { adminActions, openAdminLogin, afterAdminRender } from './admin.js';
 import { refreshMarket } from './market.js';
 import { checkUpdate, fetchRemoteConfig } from './updater.js';
-import { notify, readSms, smsSupported, onBack, onResume, onPause, exitApp, saveFile, askNotifyPermission, biometricInfo, biometricAuth, canSelfUpdate, downloadAndInstall, platform, isNative, readClipboard, setDailyReminder } from './native.js';
+import { notify, readSms, smsSupported, onBack, onResume, onPause, exitApp, saveFile, askNotifyPermission, biometricInfo, biometricAuth, canSelfUpdate, downloadAndInstall, platform, isNative, readClipboard, setDailyReminder, testReminder, reminderStatus, sys } from './native.js';
 import { parseBankSms, smsKey } from './sms.js';
 import { exportRows, toCsv, toXlsx, toPdf, rangeLabel } from './export.js';
 
@@ -33,6 +33,7 @@ function render() {
   v.innerHTML = fn();
   v.scrollTop = c.keepScroll ? top : 0;
   if (c.name === 'admin') afterAdminRender();
+  if (c.name === 'market') autoMarket(2 * 60000);
   const isTab = TABS.indexOf(c.name) > -1 && nav.stack.length === 1;
   $('#nav').classList.toggle('hidden', !isTab);
   $$('#nav [data-to]').forEach(b => b.classList.toggle('on', b.dataset.to === c.name));
@@ -220,7 +221,13 @@ const A = Object.assign({}, adminActions, {
   delAcc(el) { confirmSheet('حذف حساب', 'تراکنش‌های این حساب هم حذف می‌شود.', 'حذف', () => { const id = el.dataset.id; state.accounts = state.accounts.filter(a => a.id !== id); state.transactions = state.transactions.filter(t => t.accountId !== id && t.toAccountId !== id); state.budgets = state.budgets.filter(b => b.accountId !== id); save(); rerender(); }, true); },
   newBudget() { budgetForm(); }, delBudget(el) { state.budgets = state.budgets.filter(b => b.id !== el.dataset.id); save(); rerender(); },
   newOb() { obForm(); }, obDone(el) { const o = state.obligations.find(x => x.id === el.dataset.id); o.done = !o.done; save(); rerender(); }, obDel(el) { state.obligations = state.obligations.filter(o => o.id !== el.dataset.id); save(); rerender(); },
-  async toggle(el) { const k = el.dataset.k; state.settings[k] = !state.settings[k]; save(); if (k === 'notify' && state.settings[k]) askNotifyPermission(); if (k === 'reminder') { const ok = await setDailyReminder(state.settings.reminder); if (state.settings.reminder) toast(ok ? 'یادآور هر شب ساعت ۰۰:۰۰ فعال شد' : 'اجازه‌ی اعلان داده نشد'); } rerender(); },
+  async toggle(el) { const k = el.dataset.k; state.settings[k] = !state.settings[k]; save(); if (k === 'notify' && state.settings[k]) askNotifyPermission(); if (k === 'reminder') { const n = await setDailyReminder(state.settings.reminder); if (state.settings.reminder) toast(n > 0 ? 'یادآور هر شب ساعت ۰۰:۰۰ فعال شد' : n === -1 ? 'اجازه‌ی اعلان داده نشد؛ از «اگر یادآور نیامد» اجازه را بدهید' : 'فعال‌سازی یادآور ممکن نشد'); } rerender(); },
+  async reminderTest() { const ok = await testReminder(); toast(ok ? 'تا ۱ دقیقه‌ی دیگر یک اعلان می‌رسد؛ می‌توانید از برنامه خارج شوید' : 'اجازه‌ی اعلان داده نشده است'); },
+  async reminderHelp() {
+    const st = await reminderStatus();
+    openSheet('اگر یادآور ساعت ۰۰:۰۰ نیامد', '<div class="form"><div class="card glass list"><div class="kv"><span>اجازه‌ی اعلان</span><b>' + (st.perm === 'granted' ? 'داده شده ✓' : 'داده نشده ✗') + '</b></div><div class="kv"><span>یادآورهای زمان‌بندی‌شده</span><b>' + d2(st.pending) + '</b></div>' + (st.exact === null ? '' : '<div class="kv"><span>آلارم دقیق</span><b>' + (st.exact ? 'مجاز ✓' : 'غیرمجاز ✗') + '</b></div>') + '</div><p class="muted small" style="line-height:2">گوشی‌های شیائومی/سامسونگ/اوپو برنامه‌های بسته‌شده را برای صرفه‌جویی باتری خاموش می‌کنند. این ۳ کار را یک‌بار انجام دهید:</p><button class="btn ghost" data-act="sysExact">۱) اجازه‌ی «آلارم‌ها و یادآورها»</button><button class="btn ghost" data-act="sysBattery">۲) باتری: «بدون محدودیت» برای کیف‌نت</button><button class="btn ghost" data-act="sysApp">۳) تنظیمات برنامه ← «شروع خودکار / Autostart» را روشن کنید</button><p class="muted small" style="line-height:2">شیائومی: امنیت ← مجوزها ← شروع خودکار ← کیف‌نت روشن. همچنین در صفحه‌ی برنامه‌های اخیر، کیف‌نت را «قفل» کنید. بعد دکمه‌ی «آزمایش یادآور» را بزنید.</p></div>');
+  },
+  sysExact() { sys.requestExactAlarm(); }, sysBattery() { sys.openBatterySettings(); }, sysApp() { sys.openAppSettings(); },
   themeToggle() { const dark = document.documentElement.getAttribute('data-theme') === 'dark'; state.settings.mode = dark ? 'light' : 'dark'; applyTheme(); save(); rerender(); },
   pickPhoto() { $('#photoFile').click(); },
   delPhoto() { state.profile.photo = ''; save(); rerender(); },
@@ -258,6 +265,7 @@ const A = Object.assign({}, adminActions, {
   dismissAnn() { state.remote.dismissedAnnouncement = state.remote.announcement.id; save(); rerender(); },
   async doUpdate() {
     const i = state.update.info; if (!i || updating) return;
+    if (!i.url) return toast('این کارت فقط شبیه‌سازی است و فایل دانلود ندارد');
     if (!canSelfUpdate) return toast(platform === 'ios' ? 'در iOS نصب نسخه‌ی جدید از طریق TestFlight یا ابزار نصب انجام می‌شود' : 'برای این نسخه، فایل نصب جدید را از مدیر دریافت کنید');
     updating = true;
     const ui = (p, t) => { const b = $('#updBar'), x = $('#updTxt'), pr = $('#updProg'), bt = $('#updBtn'); if (pr) pr.hidden = false; if (b) b.style.width = p + '%'; if (x) x.textContent = t; if (bt) bt.disabled = p < 100 && p >= 0 && t.indexOf('دانلود') === 0; };
@@ -269,7 +277,7 @@ const A = Object.assign({}, adminActions, {
     } catch (e) { ui(0, 'دانلود ناموفق بود؛ اینترنت را بررسی و دوباره تلاش کنید'); log('update failed: ' + (e && e.message)); }
     updating = false; const bt = $('#updBtn'); if (bt) bt.disabled = false;
   },
-  async checkUpd(el) { el.disabled = true; const r = await checkUpdate({ silentNotify: true }); el.disabled = false; toast(r.error === 'store' ? 'بروزرسانی این نسخه از طریق فروشگاه (مایکت/بازار) انجام می‌شود' : r.error === 'repo' ? 'آدرس ریپو در config.js تنظیم نشده' : r.error ? 'بررسی ممکن نشد' : r.newer ? 'نسخه جدید پیدا شد' : 'برنامه به‌روز است'); rerender(); },
+  async checkUpd(el) { el.disabled = true; const r = await checkUpdate({ silentNotify: true }); el.disabled = false; toast(r.error === 'norelease' ? 'ریپوی نسخه‌ها پیدا نشد یا هنوز Release ندارد (پنل مدیریت ← اعلان‌ها ← بررسی توکن را بزنید)' : r.error === 'store' ? 'بروزرسانی این نسخه از طریق فروشگاه (مایکت/بازار) انجام می‌شود' : r.error === 'repo' ? 'آدرس ریپو در config.js تنظیم نشده' : r.error ? 'بررسی ممکن نشد' : r.newer ? 'نسخه جدید پیدا شد' : 'برنامه به‌روز است'); rerender(); },
   verTap() { const c = cur(); c.taps = (c.taps || 0) + 1; clearTimeout(c.tt); c.tt = setTimeout(() => { c.taps = 0; }, 2500); if (c.taps >= 7) { c.taps = 0; openAdminLogin(() => { go('admin', { tab: 'over' }); }); } },
   adminTab(el) { cur().params = { tab: el.dataset.tab }; rerender(); },
   smsScan() { toast('در حال خواندن…'); smsScan(true); },
@@ -304,7 +312,7 @@ function bindEvents() {
   onPause(() => { lastPause = Date.now(); });
   onResume(() => {
     if (state.security.pinHash && lastPause && (Date.now() - lastPause) / 1000 >= state.security.lockAfter) showLock();
-    background(); if (!locked) checkClipboard();
+    background(); autoMarket(10 * 60000); if (!locked) checkClipboard();
   });
   if (window.matchMedia) { try { matchMedia('(prefers-color-scheme: dark)').addListener(applyTheme); } catch (e) { /* ignore */ } }
 }
@@ -335,6 +343,16 @@ async function checkClipboard() {
   } catch (e) { /* ignore */ }
 }
 
+// ---------- automatic prices: refresh on open, on resume, when the market page opens, and every 5 minutes ----------
+let marketBusy = false, marketTry = 0;
+async function autoMarket(maxAge) {
+  if (marketBusy || Date.now() - marketTry < 60000) return;
+  const u = state.market.updated; if (u && Date.now() - new Date(u).getTime() < maxAge) return;
+  marketBusy = true; marketTry = Date.now();
+  try { const r = await refreshMarket(); if (!r.ok) marketTry = Date.now() + 4 * 60000; if (r.ok && !sheetOpen() && !locked && (cur().name === 'market' || (nav.stack.length === 1 && cur().name === 'home'))) rerender(); } catch (e) { /* ignore */ }
+  marketBusy = false;
+}
+
 // ---------- background jobs ----------
 let bgBusy = false;
 async function background() {
@@ -361,6 +379,7 @@ async function boot() {
     if (state.security.pinHash) { render(); showLock(() => startOnboarding(state.profile.name)); } else startOnboarding(state.profile.name);
   } else { render(); if (state.security.pinHash) showLock(); background(); }
   if (state.profile.username && state.settings.reminder) setDailyReminder(true);
+  autoMarket(10 * 60000); setInterval(() => { if (!document.hidden && !locked) autoMarket(5 * 60000); }, 60000);
   if (state.profile.username && !state.security.pinHash) checkClipboard();
   setTimeout(() => { const s = $('#splash'); if (s) { s.classList.add('out'); setTimeout(() => s.remove(), 500); } }, 700);
 }
