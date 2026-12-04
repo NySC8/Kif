@@ -90,6 +90,7 @@ if (platform === 'android') {
     patch(mf, '<uses-permission android:name="android.permission.INTERNET" />',
 `<uses-permission android:name="android.permission.INTERNET" />${smsLine}
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 ${installLine}
     <uses-feature android:name="android.hardware.telephony" android:required="false" />`);
   }
