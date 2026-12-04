@@ -1,5 +1,6 @@
 package ir.kifnet.app;
 
+import android.app.AlarmManager;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -108,5 +109,55 @@ public class UpdaterPlugin extends Plugin {
                 }
             }
         }).start();
+    }
+
+    // ----- helpers used by the daily reminder (alarm permission, battery, app settings) -----
+    @PluginMethod
+    public void exactAlarm(PluginCall call) {
+        boolean ok = true;
+        if (Build.VERSION.SDK_INT >= 31) {
+            AlarmManager am = (AlarmManager) getContext().getSystemService(Context.ALARM_SERVICE);
+            ok = am != null && am.canScheduleExactAlarms();
+        }
+        JSObject r = new JSObject();
+        r.put("granted", ok);
+        call.resolve(r);
+    }
+
+    private void openSettings(String action, boolean withPackage) {
+        try {
+            Intent i = new Intent(action);
+            if (withPackage) i.setData(Uri.parse("package:" + getContext().getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception e) {
+            try {
+                Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(i);
+            } catch (Exception e2) {
+                // ignore
+            }
+        }
+    }
+
+    @PluginMethod
+    public void requestExactAlarm(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            openSettings(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, true);
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, true);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void openBatterySettings(PluginCall call) {
+        openSettings(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, false);
+        call.resolve();
     }
 }
