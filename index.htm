@@ -1,0 +1,159 @@
+<!DOCTYPE html><html>
+<head>
+    <meta charset="UTF-8">
+    <title>سایت آزمایشی کیف نت</title>
+    <style>
+        body{direction:rtl;}    header{
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background-color: gray;
+        color: white;
+        padding: 10px;
+        border-radius: 15px;
+    }
+    nav{
+        background-color: blue-navy;
+        color: white;
+        text-align: center;
+        padding: 10px;
+        margin-top: 10px;
+        border-radius: 15px;
+    }
+    nav a{
+        color: white;
+    }
+    section{
+        display: flex;
+        gap: 20px;
+        padding: 10px;
+        margin-top: 10px;
+        border-style: solid;
+        border-radius: 15px;
+    }
+    article{
+        flex: 1;
+        text-align: center;
+    }
+    footer{
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background-color: blue;
+        color: white;
+        padding: 10px;
+        margin-top: 10px;
+        border-radius: 15px;
+    }
+
+    .lo{
+        width: 100px;
+        height: 80px;
+        border-radius: 15px;
+    }
+    .im{
+        width: 90%;
+        height: 250px;
+        border-radius: 15px;
+    }
+    .lg{
+        width: 40px;
+        height: 40px;
+    }
+    .p{
+        display: none;
+        position: fixed;
+        top: 0;
+        right: 0;
+        width: 100%;
+        height: 100%;
+        background-color: lightgray;
+        text-align: center;
+        padding-top: 100px;
+    }
+    .p:target{
+        display: block;
+    }
+</style>
+
+</head>
+<body><header>
+    <img src="icon.png" class="lo">
+    <h1>کیف‌نت</h1>
+    <img src="download/b1.jpg" class="lo">
+</header>
+
+<nav>
+    <a href="#t">تماس با ما</a>
+    |
+    <a href="#a">درباره ما</a>
+</nav>
+
+<main>
+    <section>
+        <article>
+            <p>
+              کیف‌نت چیست؟ یک ابزار برای مدیریت نقدینگی و ثبت دخل و خرج شما و درحال توسعه و پیشرفت.
+            </p>
+        </article>
+        <article><img src="download/b2.jpg" class="im"></article>
+    </section>
+
+    <section>
+        <article><img src="download/b3.jpg" class="im"></article>
+        <article>
+            <h3>فرم ثبت نام</h3>
+            <form action="#o" method="get">
+                <table border="1" width="90%" align="center">
+                    <tr>
+                        <td>نام</td>
+                        <td><input type="text" name="name" required pattern="[آ-ی]{3,}" title="نام باید فارسی و بیشتر از ۲ حرف باشد"></td>
+                    </tr>
+                    <tr>
+                        <td>رمز عبور</td>
+                        <td><input type="password" name="pass" required pattern="[0-9]{10}" title="رمز عبور باید ۱۰ عدد انگلیسی باشد"></td>
+                    </tr>
+                    <tr>
+                        <td><input type="submit" value="ثبت نام"></td>
+                        <td><input type="reset" value="پاک کردن"></td>
+                    </tr>
+                </table>
+            </form>
+        </article>
+    </section>
+</main>
+
+<footer>
+    <h4>تمامی حقوق سایت محفوظ می باشد</h4>
+    <div>
+        <img src="download/eita.png" class="lg">
+        <img src="download/aparat.png" class="lg">
+    </div>
+</footer>
+
+<div class="p" id="t">
+    <h2>تماس با ما</h2>
+    <p>09924523979</p>
+    <p>09981842307</p>
+    <a href="#">بستن</a>
+</div>
+
+<div class="p" id="a">
+    <h2>درباره ما</h2>
+    <p>
+        باشگاه ورزشی فرخزاد با هدف ارتقای سلامت و نشاط جامعه تاسیس شده است.
+        در این باشگاه رشته های مختلف ورزشی توسط مربیان با تجربه آموزش داده می شود.
+    </p>
+    <a href="#">بستن</a>
+</div>
+
+<div class="p" id="o">
+    <h2>ثبت نام شما با موفقیت انجام شد.</h2>
+    <p>رمز عبور: .....</p>
+    <p>برای استعلام وضعیت، با شماره ی زیر تماس بگیرید.</p>
+    <p>09924523979</p>
+    <a href="#">بستن</a>
+</div>
+
+</body>
+</html>
