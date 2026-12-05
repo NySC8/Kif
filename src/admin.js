@@ -1,9 +1,9 @@
 // src/admin.js — hidden admin area (2 admins). Open: More > About > tap the version number 7 times.
-import { state, save, log, normalize, replaceState } from './store.js';
+import { state, save, log, normalize, replaceState, repo, repoReady } from './store.js';
 import { ADMIN } from './admin-config.js';
 import { hashSecret, safeEqual, randomHex, HASH_ROUNDS } from './sha.js';
 import { openSheet, closeSheet, toast, confirmSheet, esc, ic, $ } from './ui.js';
-import { APP_VERSION, GITHUB_REPO, REPO_CONFIGURED, ADMINS_URL } from './config.js';
+import { APP_VERSION, urlsFor } from './config.js';
 import { checkUpdate, fetchRemoteConfig } from './updater.js';
 import { notify, platform, smsSupported, readSms, saveFile, isNative } from './native.js';
 import { parseBankSms } from './sms.js';
@@ -14,10 +14,10 @@ import { Preferences } from '@capacitor/preferences';
 // OWNER (built into the app): full access + the "مدیران" tab to add/remove admins and switch their permissions on/off.
 // ADMINS: stored in data/admins.json of your public repo (hashes only). They only get the tabs the owner enabled.
 export const PERMS = [['over', 'نمای کلی'], ['sms', 'پیامک'], ['ann', 'اعلان‌ها'], ['upd', 'بروزرسانی'], ['data', 'دیتابیس'], ['log', 'گزارش']];
-let session = null, draft = null;
+let session = null, draft = null, suggested = '';
 async function loadAdmins() {
-  if (REPO_CONFIGURED && !state.remote.adminsPending) {
-    try { const r = await Promise.race([fetch(ADMINS_URL + '?t=' + Date.now(), { cache: 'no-store' }), new Promise((_, rej) => setTimeout(() => rej(new Error('t')), 8000))]); if (r.ok) { const j = await r.json(); if (Array.isArray(j.admins)) { state.remote.admins = j.admins; save(); return j.admins; } } } catch (e) { /* fall back */ }
+  if (repoReady() && !state.remote.adminsPending) {
+    try { const r = await Promise.race([fetch(urlsFor(repo()).admins + '?t=' + Date.now(), { cache: 'no-store' }), new Promise((_, rej) => setTimeout(() => rej(new Error('t')), 8000))]); if (r.ok) { const j = await r.json(); if (Array.isArray(j.admins)) { state.remote.admins = j.admins; save(); return j.admins; } } } catch (e) { /* fall back */ }
   }
   return state.remote.admins || ADMIN.seed;
 }
@@ -65,7 +65,7 @@ export function adminView(tab) {
   const u = state.update, a = state.remote.announcement || {};
   let body = '';
   if (tab === 'over') {
-    body = '<div class="card glass list">' + kv('نقش', session.owner ? 'مالک' : 'مدیر') + kv('نسخه', '<span dir="ltr">' + esc(APP_VERSION) + '</span>') + kv('پلتفرم', esc(platform)) + kv('ریپوی نسخه‌ها', '<span dir="ltr">' + esc(REPO_CONFIGURED ? GITHUB_REPO : 'تنظیم نشده') + '</span>') + kv('کاربر برنامه', '<span dir="ltr">@' + esc(state.profile.username || '—') + '</span>') + kv('تراکنش‌ها', num(state.transactions.length)) + kv('حساب‌ها', num(state.accounts.length)) + kv('پیامک ثبت‌شده', num(Object.keys(state.sms.imported).length)) + kv('خواندن پیامک', smsSupported ? 'فعال' : 'غیرفعال در این بیلد') + kv('حجم داده', num(Math.round(JSON.stringify(state).length / 1024)) + ' KB') + '</div>';
+    body = '<div class="card glass list">' + kv('نقش', session.owner ? 'مالک' : 'مدیر') + kv('نسخه', '<span dir="ltr">' + esc(APP_VERSION) + '</span>') + kv('پلتفرم', esc(platform)) + kv('ریپوی نسخه‌ها', '<span dir="ltr">' + esc(repoReady() ? repo() : 'تنظیم نشده') + '</span>') + kv('کاربر برنامه', '<span dir="ltr">@' + esc(state.profile.username || '—') + '</span>') + kv('تراکنش‌ها', num(state.transactions.length)) + kv('حساب‌ها', num(state.accounts.length)) + kv('پیامک ثبت‌شده', num(Object.keys(state.sms.imported).length)) + kv('خواندن پیامک', smsSupported ? 'فعال' : 'غیرفعال در این بیلد') + kv('حجم داده', num(Math.round(JSON.stringify(state).length / 1024)) + ' KB') + '</div>' + (session.owner ? '<div class="card glass"><label class="fld"><span>ریپوی نسخه‌ها (نام‌کاربری/نام‌ریپو)</span><input id="repoIn" dir="ltr" autocapitalize="off" value="' + esc(repo()) + '"></label><button class="btn ghost" data-act="admRepoSave">ذخیره‌ی ریپو</button></div>' : '');
   } else if (tab === 'sms') {
     body = '<div class="card glass"><h4>پنل پیامک</h4><p class="muted small" style="line-height:1.9">' + (smsSupported ? 'خواندن صندوق پیامک فعال است.' : 'این بیلد مجوز خواندن پیامک ندارد (برای جلوگیری از بلاک Play Protect). برای فعال‌کردن، بیلد را با sms=true بسازید.') + '</p><textarea id="admSmsTxt" rows="5" placeholder="متن یک پیامک بانکی را اینجا بچسبانید…"></textarea><div class="row2"><button class="btn" data-act="admSmsTest">تحلیل متن</button><button class="btn ghost" data-act="admSmsInbox">۲۰ پیامک اخیر</button></div><pre id="admSmsOut" class="pre"></pre></div>';
   } else if (tab === 'ann') {
@@ -90,7 +90,7 @@ const out = (id, t) => { const e = $(id); if (e) e.textContent = t; };
 const b64 = s => btoa(unescape(encodeURIComponent(s)));
 async function ghErr(r) { let m = ''; try { m = (await r.json()).message || ''; } catch (e) { /* ignore */ } return r.status + (m ? ' - ' + m : ''); }
 async function ghPut(path, obj, token) {
-  const url = 'https://api.github.com/repos/' + GITHUB_REPO + '/contents/' + path, H = { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
+  const url = urlsFor(repo()).api + '/contents/' + path, H = { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
   let sha; const g = await fetch(url, { headers: H, cache: 'no-store' });
   if (g.ok) sha = (await g.json()).sha; else if (g.status !== 404) throw new Error(await ghErr(g));
   const body = { message: 'update ' + path, content: b64(JSON.stringify(obj, null, 2)) }; if (sha) body.sha = sha;
@@ -123,10 +123,10 @@ export const adminActions = {
     if (!title || !body) return toast('عنوان و متن را بنویسید');
     tok = await getToken();
     if (!tok) return toast('توکن گیت‌هاب را وارد کنید');
-    if (!REPO_CONFIGURED) return toast('ریپوی نسخه‌ها در config.js تنظیم نشده');
+    if (!repoReady()) return toast('ریپوی نسخه‌ها در config.js تنظیم نشده');
     out('#admOut', 'در حال انتشار…');
     try { await ghPublish({ id: String(Date.now()), title: title, body: body }, tok); state.remote.announcement = { id: String(Date.now()), title: title, body: body }; save(); out('#admOut', 'منتشر شد ✓\nکاربران حداکثر تا چند دقیقه بعد، با اولین بازشدن برنامه می‌بینند (کش گیت‌هاب).'); log('announcement published'); }
-    catch (e) { out('#admOut', 'انتشار ناموفق بود:\n' + (e.message || e) + '\n\nراهنما: «بررسی توکن» را بزنید. توکن باید برای ریپوی ' + GITHUB_REPO + ' دسترسی Contents: Read and write داشته باشد.'); }
+    catch (e) { out('#admOut', 'انتشار ناموفق بود:\n' + (e.message || e) + '\n\nراهنما: «بررسی توکن» را بزنید. توکن باید برای ریپوی ' + repo() + ' دسترسی Contents: Read and write داشته باشد.'); }
   },
   async admAnnClear() {
     if (!can('ann')) return;
@@ -135,7 +135,7 @@ export const adminActions = {
   },
   async admAnnTest() { const ok = await notify($('#annTitle').value || 'کیف‌نت', $('#annBody').value || 'اعلان آزمایشی'); out('#admOut', ok ? 'ارسال شد' : 'اعلان در دسترس/مجاز نیست'); },
   async admCheck() { out('#admOut', 'در حال بررسی…'); const r = await checkUpdate({ silentNotify: true }); out('#admOut', JSON.stringify(r, null, 2)); },
-  admFake() { state.update.info = { version: '99.0.0', notes: '• نمونه تغییرات\n• بهبود سرعت', url: '', page: '', size: 0, date: new Date().toISOString() }; save(); toast('کارت بروزرسانی در خانه نمایش داده می‌شود'); },
+  admFake() { state.update.info = { version: '99.0.0', notes: '• نمونه تغییرات\n• بهبود سرعت', url: '', page: '', size: 0, date: new Date().toISOString(), fake: true }; save(); toast('کارت نمایشی بروزرسانی در خانه نشان داده می‌شود (فقط شبیه‌سازی؛ دانلود ندارد)'); },
   async admRemote() { const c = await fetchRemoteConfig(); out('#admOut', c ? JSON.stringify(c, null, 2) : 'اطلاعیه‌ی ریموت پیدا نشد'); },
   admSql() { dl('kifnet-export.sql', toSql(), 'application/sql;charset=utf-8'); },
   admJson() { dl('kifnet-backup.json', JSON.stringify(state, null, 2), 'application/json;charset=utf-8'); },
@@ -143,14 +143,24 @@ export const adminActions = {
   admClearLog() { state.logs = []; save(); },
   async admTokCheck() {
     const tok = await getToken(); if (!tok) return toast('اول توکن را وارد کنید');
+    const H = { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' }, L = [];
     out('#admOut', 'در حال بررسی…');
     try {
-      const r = await fetch('https://api.github.com/repos/' + GITHUB_REPO, { headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
-      if (!r.ok) return out('#admOut', 'توکن/ریپو مشکل دارد: ' + await ghErr(r) + '\nریپو: ' + GITHUB_REPO);
-      const j = await r.json(); const push = j.permissions && j.permissions.push;
-      out('#admOut', 'ریپو: ' + j.full_name + (j.private ? ' (خصوصی)' : ' (عمومی)') + '\nدسترسی نوشتن: ' + (push ? 'دارد ✓' : 'ندارد ✗ — در ساخت توکن، Contents را روی Read and write بگذارید'));
-    } catch (e) { out('#admOut', 'خطای شبکه: ' + (e.message || e)); }
+      const me = await fetch('https://api.github.com/user', { headers: H, cache: 'no-store' });
+      let login = '';
+      if (me.ok) { login = (await me.json()).login; L.push('✓ توکن معتبر است؛ صاحب توکن: ' + login); } else L.push('✗ توکن نامعتبر/منقضی: ' + await ghErr(me));
+      L.push('ریپوی تنظیم‌شده: ' + repo());
+      const rp = await fetch(urlsFor(repo()).api, { headers: H, cache: 'no-store' });
+      if (rp.ok) { const j = await rp.json(); L.push('✓ ریپو پیدا شد (' + (j.private ? 'خصوصی' : 'عمومی') + ')'); L.push(j.permissions && j.permissions.push ? '✓ دسترسی نوشتن دارد' : '✗ دسترسی نوشتن ندارد؛ در ساخت توکن Contents را روی Read and write بگذارید'); if (j.private) L.push('⚠ ریپو خصوصی است؛ کاربران نمی‌توانند بروزرسانی/اعلان بگیرند. باید Public باشد'); }
+      else { L.push('✗ ریپو پیدا نشد (' + await ghErr(rp) + ')'); if (login) { L.push('→ شاید نام درست «' + login + '/Kif-releases» باشد'); suggested = login + '/Kif-releases'; } L.push('یا ریپو اشتباه ساخته شده، یا در توکن، این ریپو انتخاب نشده (Only select repositories).'); }
+      const rl = await fetch(urlsFor(repo()).releases, { cache: 'no-store' });
+      L.push(rl.ok ? '✓ آخرین Release عمومی: ' + (await rl.json()).tag_name : '✗ Release عمومی پیدا نشد (' + rl.status + ') — باید حداقل یک Release با فایل APK در این ریپو منتشر شده باشد');
+    } catch (e) { L.push('خطای شبکه: ' + (e.message || e)); }
+    out('#admOut', L.join('\n'));
+    if (suggested) { const o = $('#admOut'); if (o) o.insertAdjacentHTML('afterend', '<button class="btn ghost" data-act="admRepoUse">استفاده از «' + esc(suggested) + '»</button>'); }
   },
+  admRepoSave() { const v = ($('#repoIn').value || '').trim(); if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(v)) return toast('فرمت: نام‌کاربری/نام‌ریپو'); state.remote.repo = v; state.update.lastCheck = 0; save(); toast('ریپو ذخیره شد'); },
+  admRepoUse() { if (!suggested) return; state.remote.repo = suggested; state.update.lastCheck = 0; save(); toast('ریپو تنظیم شد: ' + suggested); },
   async admTokDel() { try { await Preferences.remove({ key: 'kifnet7_gh' }); } catch (e) { /* ignore */ } const f = $('#annTok'); if (f) f.value = ''; const h = $('#tokState'); if (h) h.textContent = 'توکن حذف شد'; },
   admPerm(el) { if (!session || !session.owner) return; const e = draft[+el.dataset.i]; e.perms = e.perms || {}; e.perms[el.dataset.k] = !e.perms[el.dataset.k]; el.classList.toggle('on', !!e.perms[el.dataset.k]); syncLocal(); },
   admDel(el) { if (!session || !session.owner) return; const e = draft[+el.dataset.i]; confirmSheet('حذف مدیر', 'مدیر «' + e.name + '» حذف شود؟ (بعد از «انتشار تغییرات» اعمال می‌شود)', 'حذف', () => { draft.splice(+el.dataset.i, 1); syncLocal(); rerenderAdmin(); }, true); },
@@ -170,10 +180,10 @@ export const adminActions = {
   async admPublishAdmins() {
     if (!session || !session.owner) return;
     const tok = await getToken(); if (!tok) return toast('توکن گیت‌هاب را وارد کنید');
-    if (!REPO_CONFIGURED) return toast('ریپوی نسخه‌ها در config.js تنظیم نشده');
+    if (!repoReady()) return toast('ریپوی نسخه‌ها در config.js تنظیم نشده');
     out('#admOut', 'در حال انتشار…');
     try { await ghPut('data/admins.json', { admins: draft }, tok); await Preferences.set({ key: 'kifnet7_gh', value: tok }); state.remote.admins = JSON.parse(JSON.stringify(draft)); state.remote.adminsPending = false; save(); out('#admOut', 'منتشر شد ✓ تغییرات با ورود بعدی هر مدیر اعمال می‌شود.'); log('admins published'); }
-    catch (e) { out('#admOut', 'انتشار ناموفق بود:\n' + (e.message || e) + '\n\nراهنما: «بررسی توکن» را بزنید. توکن باید برای ریپوی ' + GITHUB_REPO + ' دسترسی Contents: Read and write داشته باشد.'); }
+    catch (e) { out('#admOut', 'انتشار ناموفق بود:\n' + (e.message || e) + '\n\nراهنما: «بررسی توکن» را بزنید. توکن باید برای ریپوی ' + repo() + ' دسترسی Contents: Read and write داشته باشد.'); }
   }
 };
 

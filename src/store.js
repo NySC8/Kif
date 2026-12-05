@@ -1,6 +1,7 @@
 // src/store.js
 import { Preferences } from '@capacitor/preferences';
 import { uid, debounce, jmonthKey, cfg } from './util.js';
+import { GITHUB_REPO } from './config.js';
 
 const KEY = 'kifnet7';
 export let state = null;
@@ -16,7 +17,7 @@ export function defaults() {
     market: { items: {}, updated: null, history: [] },
     sms: { imported: {}, lastScan: 0, rules: '' },
     update: { lastCheck: 0, lastNotified: '', dismissed: '', info: null },
-    remote: { dismissedAnnouncement: '', lastNotified: '' },
+    remote: { dismissedAnnouncement: '', lastNotified: '', repo: '' },
     logs: []
   };
 }
@@ -47,6 +48,8 @@ export function normalize(raw) {
   s.logs = arr(s.logs).slice(-100);
   return s;
 }
+export const repo = () => (state && state.remote && state.remote.repo) || GITHUB_REPO;
+export const repoReady = () => repo().indexOf('OWNER') === -1;
 export function applyCfg() { cfg.digits = state.settings.digits; cfg.unit = state.settings.unit; }
 
 const KEY_BAK = 'kifnet7_bak', KEY_UNDO = 'kifnet7_undo';

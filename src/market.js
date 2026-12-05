@@ -2,6 +2,7 @@
 // Source 1: tgju.org profile pages (free-market prices, rial).  Source 2 (fallback): alanchand.com (toman -> x10).
 import { state, save } from './store.js';
 import { toEn } from './util.js';
+import { isNative } from './native.js';
 
 export const MARKET_ROWS = [
   ['usd', 'دلار آمریکا'], ['eur', 'یورو'], ['gbp', 'پوند انگلیس'], ['aed', 'درهم امارات'], ['try', 'لیر ترکیه'],
@@ -26,7 +27,7 @@ function timeout(p, ms) { return Promise.race([p, new Promise((_, rej) => setTim
 async function getText(url) { const r = await timeout(fetch(url, { cache: 'no-store' }), 14000); if (!r.ok) throw new Error('http ' + r.status); return r.text(); }
 async function fetchPage(url) {
   try { return await getText(url); }
-  catch (e) { return getText('https://r.jina.ai/' + url); } // works in a normal browser if direct access is blocked by CORS
+  catch (e) { if (isNative) throw e; return getText('https://r.jina.ai/' + url); } // browser only: CORS proxy fallback
 }
 
 // ---- fallback: alanchand.com (prices are TOMAN there) ----

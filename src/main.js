@@ -9,7 +9,7 @@ import { hashSecret, randomHex, safeEqual } from './sha.js';
 import { adminActions, openAdminLogin, afterAdminRender } from './admin.js';
 import { refreshMarket } from './market.js';
 import { checkUpdate, fetchRemoteConfig } from './updater.js';
-import { notify, readSms, smsSupported, onBack, onResume, onPause, exitApp, saveFile, askNotifyPermission, biometricInfo, biometricAuth, canSelfUpdate, downloadAndInstall, platform, isNative, readClipboard, setDailyReminder, testReminder, reminderStatus, sys } from './native.js';
+import { notify, readSms, smsSupported, onBack, onResume, onPause, exitApp, saveFile, askNotifyPermission, biometricInfo, biometricAuth, canSelfUpdate, downloadAndInstall, platform, isNative, isDesktop, readClipboard, setDailyReminder, testReminder, reminderStatus, sys } from './native.js';
 import { parseBankSms, smsKey } from './sms.js';
 import { exportRows, toCsv, toXlsx, toPdf, rangeLabel } from './export.js';
 
@@ -278,7 +278,7 @@ const A = Object.assign({}, adminActions, {
     updating = false; const bt = $('#updBtn'); if (bt) bt.disabled = false;
   },
   async checkUpd(el) { el.disabled = true; const r = await checkUpdate({ silentNotify: true }); el.disabled = false; toast(r.error === 'norelease' ? 'ریپوی نسخه‌ها پیدا نشد یا هنوز Release ندارد (پنل مدیریت ← اعلان‌ها ← بررسی توکن را بزنید)' : r.error === 'store' ? 'بروزرسانی این نسخه از طریق فروشگاه (مایکت/بازار) انجام می‌شود' : r.error === 'repo' ? 'آدرس ریپو در config.js تنظیم نشده' : r.error ? 'بررسی ممکن نشد' : r.newer ? 'نسخه جدید پیدا شد' : 'برنامه به‌روز است'); rerender(); },
-  verTap() { const c = cur(); c.taps = (c.taps || 0) + 1; clearTimeout(c.tt); c.tt = setTimeout(() => { c.taps = 0; }, 2500); if (c.taps >= 7) { c.taps = 0; openAdminLogin(() => { go('admin', { tab: 'over' }); }); } },
+  verTap() { if (platform === 'ios' || isDesktop) return; /* hidden admin entry exists on Android only */ const c = cur(); c.taps = (c.taps || 0) + 1; clearTimeout(c.tt); c.tt = setTimeout(() => { c.taps = 0; }, 2500); if (c.taps >= 7) { c.taps = 0; openAdminLogin(() => { go('admin', { tab: 'over' }); }); } },
   adminTab(el) { cur().params = { tab: el.dataset.tab }; rerender(); },
   smsScan() { toast('در حال خواندن…'); smsScan(true); },
   smsAdd(el) { const items = cur().params.items, m = items.splice(+el.dataset.i, 1)[0]; addSms(m); state.sms.pending = items.length; save(); toast('تراکنش ثبت شد'); rerender(); },

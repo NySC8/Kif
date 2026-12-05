@@ -1,15 +1,16 @@
 // src/updater.js — update check (reads the public Releases of your repo through the GitHub API) + remote announcement
-import { state, save, log } from './store.js';
-import { RELEASES_API, REMOTE_CONFIG_URL, REPO_CONFIGURED, APP_VERSION, STORE_BUILD } from './config.js';
+import { state, save, log, repo, repoReady } from './store.js';
+import { urlsFor, APP_VERSION, STORE_BUILD } from './config.js';
 import { cmpVersion } from './util.js';
 import { notify } from './native.js';
 
 export async function checkUpdate(opts) {
   opts = opts || {};
   if (STORE_BUILD) return { error: 'store' };
-  if (!REPO_CONFIGURED) return { error: 'repo' };
+  if (!repoReady()) return { error: 'repo' };
   try {
-    const r = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+    const r = await fetch(urlsFor(repo()).releases, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+    if (r.status === 404) { state.update.lastCheck = Date.now(); state.update.info = null; save(); return { error: 'norelease' }; }
     if (!r.ok) throw new Error('http ' + r.status);
     const j = await r.json();
     const apk = (j.assets || []).filter(a => /\.apk$/i.test(a.name) && !/-(sms|store)\.apk$/i.test(a.name))[0] || (j.assets || []).filter(a => /\.apk$/i.test(a.name))[0];
@@ -27,6 +28,6 @@ export async function checkUpdate(opts) {
 }
 // Announcement from data/announce.json in the public releases repo.
 export async function fetchRemoteConfig() {
-  if (!REPO_CONFIGURED) return null;
-  try { const r = await fetch(REMOTE_CONFIG_URL + '?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return null; return await r.json(); } catch (e) { return null; }
+  if (!repoReady()) return null;
+  try { const r = await fetch(urlsFor(repo()).announce + '?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return null; return await r.json(); } catch (e) { return null; }
 }

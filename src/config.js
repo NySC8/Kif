@@ -16,3 +16,6 @@ export const STORE_BUILD = typeof __KIF_STORE__ !== 'undefined' ? __KIF_STORE__ 
 export const REPO_CONFIGURED = GITHUB_REPO.indexOf('OWNER') === -1;
 export const CATS = ['خوراکی', 'قبض', 'اینترنت', 'حمل‌ونقل', 'خرید', 'پوشاک', 'تفریح', 'سلامت', 'آموزش', 'اجاره', 'حقوق', 'فروش', 'هدیه', 'سایر'];
 export const THEMES = [['آبی', '#1769ff'], ['سرمه‌ای', '#31558f'], ['فیروزه‌ای', '#149eaa'], ['سبز', '#16a36a'], ['بنفش', '#7957d5'], ['نارنجی', '#e98a2b'], ['صورتی', '#e74d9b'], ['قرمز', '#e24f52']];
+
+// URLs for any repo (the repo can be changed from the admin panel without rebuilding)
+export const urlsFor = r => ({ api: 'https://api.github.com/repos/' + r, releases: 'https://api.github.com/repos/' + r + '/releases/latest', announce: 'https://raw.githubusercontent.com/' + r + '/main/data/announce.json', admins: 'https://raw.githubusercontent.com/' + r + '/main/data/admins.json' });
