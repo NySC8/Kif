@@ -6,6 +6,7 @@ import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { BiometricAuth } from '@aparajita/capacitor-biometric-auth';
 import { Clipboard } from '@capacitor/clipboard';
+import { Browser } from '@capacitor/browser';
 
 export const platform = Capacitor.getPlatform(); // 'android' | 'ios' | 'web'
 export const isNative = Capacitor.isNativePlatform();
@@ -148,3 +149,6 @@ export async function saveFile(name, data, mime) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: mime || 'application/octet-stream' })); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
+
+// Opens a link in the phone's browser/messenger (used only for the optional support chat link; never for updates)
+export async function openExternal(url) { try { if (isNative) await Browser.open({ url: url }); else window.open(url, '_blank'); } catch (e) { window.open(url, '_blank'); } }

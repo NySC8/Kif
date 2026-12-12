@@ -13,7 +13,7 @@ export function defaults() {
     security: { pinHash: '', pinSalt: '', pwHash: '', pwSalt: '', biometric: false, lockAfter: 60, fails: 0, lockUntil: 0, pwFails: 0, pwLockUntil: 0, adminFails: 0, adminLockUntil: 0 },
     settings: { theme: '#123f8a', mode: 'system', unit: 'rial', digits: 'fa', autoUpdate: true, notify: true, reminder: true, hideBalance: false, smsAuto: true },
     accounts: [{ id: uid(), name: 'کیف اصلی', type: 'کیف پول', balance: 0, card: '' }],
-    transactions: [], budgets: [], obligations: [], notes: '',
+    transactions: [], debts: [], budgets: [], obligations: [], notes: '',
     market: { items: {}, updated: null, history: [] },
     sms: { imported: {}, lastScan: 0, rules: '' },
     update: { lastCheck: 0, lastNotified: '', dismissed: '', info: null },
@@ -31,12 +31,13 @@ function merge(base, src) {
 export function normalize(raw) {
   const s = merge(defaults(), raw || {});
   const arr = x => (Array.isArray(x) ? x : []);
-  s.accounts = arr(s.accounts).map(a => ({ id: a.id || uid(), name: String(a.name || 'کیف اصلی'), type: a.type || 'کیف پول', balance: Number(a.balance) || 0, card: a.card || '' }));
+  s.accounts = arr(s.accounts).map(a => ({ id: a.id || uid(), name: String(a.name || 'کیف اصلی'), type: a.type || 'کیف پول', balance: Number(a.balance) || 0, card: a.card || '', bank: a.bank || '' }));
   if (!s.accounts.length) s.accounts = defaults().accounts;
   s.transactions = arr(s.transactions).map(t => {
     const acc = t.accountId ? s.accounts.find(a => a.id === t.accountId) : s.accounts.find(a => a.name === t.account);
-    return { id: t.id || uid(), type: ['income', 'expense', 'transfer'].indexOf(t.type) > -1 ? t.type : 'expense', amount: Number(t.amount) || 0, title: String(t.title || 'بدون عنوان'), category: t.category || 'سایر', accountId: acc ? acc.id : s.accounts[0].id, toAccountId: t.toAccountId || '', note: t.note || '', date: t.date || new Date().toISOString(), src: t.src || '' };
+    return { id: t.id || uid(), type: ['income', 'expense', 'transfer'].indexOf(t.type) > -1 ? t.type : 'expense', amount: Number(t.amount) || 0, title: String(t.title || 'بدون عنوان'), category: t.category || 'سایر', accountId: acc ? acc.id : s.accounts[0].id, toAccountId: t.toAccountId || '', note: t.note || '', date: t.date || new Date().toISOString(), src: t.src || '', bank: t.bank || '' };
   });
+  s.debts = arr(s.debts).map(d => ({ id: d.id || uid(), provider: d.provider || 'digipay', title: d.title || '', amount: Number(d.amount) || 0, inst: arr(d.inst).map(x => ({ due: x.due, paid: !!x.paid, txId: x.txId || '' })), created: d.created || new Date().toISOString() }));
   s.budgets = arr(s.budgets).map(b => {
     let m = b.month || jmonthKey(new Date());
     if (/^(19|20)\d\d-/.test(m)) { const p = m.split('-'); m = jmonthKey(new Date(+p[0], +p[1] - 1, 15)); } // old Gregorian key -> Jalali key

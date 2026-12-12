@@ -1,6 +1,6 @@
 // src/updater.js — update check (reads the public Releases of your repo through the GitHub API) + remote announcement
 import { state, save, log, repo, repoReady } from './store.js';
-import { urlsFor, APP_VERSION, STORE_BUILD } from './config.js';
+import { urlsFor, APP_VERSION, APP_BUILD, STORE_BUILD } from './config.js';
 import { cmpVersion } from './util.js';
 import { notify } from './native.js';
 
@@ -14,9 +14,10 @@ export async function checkUpdate(opts) {
     if (!r.ok) throw new Error('http ' + r.status);
     const j = await r.json();
     const apk = (j.assets || []).filter(a => /\.apk$/i.test(a.name) && !/-(sms|store)\.apk$/i.test(a.name))[0] || (j.assets || []).filter(a => /\.apk$/i.test(a.name))[0];
-    const info = { version: String(j.tag_name || '').replace(/^v/i, ''), notes: String(j.body || '').trim(), url: apk ? apk.browser_download_url : '', size: apk ? apk.size : 0, date: j.published_at || '' };
+    const info = { version: String(j.tag_name || '').replace(/^v/i, ''), build: apk ? (parseInt((/-b(\d+)(?:-|\.apk)/.exec(apk.name) || [])[1], 10) || 0) : 0, notes: String(j.body || '').trim(), url: apk ? apk.browser_download_url : '', size: apk ? apk.size : 0, date: j.published_at || '' };
     state.update.lastCheck = Date.now();
-    const newer = cmpVersion(info.version, APP_VERSION) > 0 && !!info.url;
+    // builds with a build number in the file name (KifNet-1.0.5-b123.apk) are compared by that number; older releases by version
+    const newer = (info.build && APP_BUILD ? info.build > APP_BUILD : cmpVersion(info.version, APP_VERSION) > 0) && !!info.url;
     state.update.info = newer ? info : null;
     save();
     if (newer && state.settings.notify && state.update.lastNotified !== info.version && !opts.silentNotify) {

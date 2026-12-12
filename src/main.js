@@ -4,6 +4,7 @@ import { uid, d2, jshort, cfg, toEn } from './util.js';
 import { $, $$, ic, esc, field, selectOpts, moneyField, readMoney, refreshMoney, dateFields, readDate, openSheet, closeSheet, toast, confirmSheet, bindSheet, sheetOpen } from './ui.js';
 import { nav, cur, go, tab, back, rerender, env } from './nav.js';
 import { VIEWS } from './views.js';
+import { SUPPORT_VIEWS, supportActions, afterSupportRender, supportWatcher } from './support-ui.js';
 import { CATS } from './config.js';
 import { hashSecret, randomHex, safeEqual } from './sha.js';
 import { adminActions, openAdminLogin, afterAdminRender } from './admin.js';
@@ -11,6 +12,8 @@ import { refreshMarket } from './market.js';
 import { checkUpdate, fetchRemoteConfig } from './updater.js';
 import { notify, readSms, smsSupported, onBack, onResume, onPause, exitApp, saveFile, askNotifyPermission, biometricInfo, biometricAuth, canSelfUpdate, downloadAndInstall, platform, isNative, isDesktop, readClipboard, setDailyReminder, testReminder, reminderStatus, sys } from './native.js';
 import { parseBankSms, smsKey } from './sms.js';
+import { bankOptionsIco, bankName } from './banks.js';
+import { DEBT_VIEWS, debtActions } from './debts.js';
 import { exportRows, toCsv, toXlsx, toPdf, rangeLabel } from './export.js';
 
 const PIN_ROUNDS = 5000;
@@ -33,6 +36,8 @@ function render() {
   v.innerHTML = fn();
   v.scrollTop = c.keepScroll ? top : 0;
   if (c.name === 'admin') afterAdminRender();
+  v.classList.toggle('chatmode', c.name === 'ticket');
+  if (c.name === 'support' || c.name === 'ticket') afterSupportRender(c);
   if (c.name === 'market') autoMarket(2 * 60000);
   const isTab = TABS.indexOf(c.name) > -1 && nav.stack.length === 1;
   $('#nav').classList.toggle('hidden', !isTab);
@@ -134,14 +139,14 @@ function txForm(type, t) {
   const html = '<form class="form"><div class="seg"><button type="button" class="' + (t.type === 'expense' ? 'on' : '') + '" data-act="txType" data-v="expense">خرج</button><button type="button" class="' + (t.type === 'income' ? 'on' : '') + '" data-act="txType" data-v="income">دخل</button><button type="button" class="' + (t.type === 'transfer' ? 'on' : '') + '" data-act="txType" data-v="transfer">انتقال</button></div><input type="hidden" name="type" value="' + t.type + '">' +
     moneyField('amount', 'مبلغ', t.amount) +
     '<div data-hide="transfer">' + field('عنوان', '<input name="title" value="' + esc(t.title) + '" maxlength="60" placeholder="مثلاً ناهار">') + field('دسته', '<select name="category">' + selectOpts(CATS, t.category) + '</select>') + '</div>' +
-    field(tr ? 'از حساب' : 'حساب', '<select name="accountId">' + selectOpts(accs, t.accountId) + '</select>') + '<div data-show="transfer">' + field('به حساب', '<select name="toAccountId">' + selectOpts(accs, t.toAccountId) + '</select>') + '</div>' +
+    '<div data-hide="transfer">' + field('بانک', '<select name="bank">' + selectOpts(bankOptionsIco(), t.bank || '') + '</select>') + '</div>' + field(tr ? 'از حساب' : 'حساب', '<select name="accountId">' + selectOpts(accs, t.accountId) + '</select>') + '<div data-show="transfer">' + field('به حساب', '<select name="toAccountId">' + selectOpts(accs, t.toAccountId) + '</select>') + '</div>' +
     field('تاریخ و ساعت', dateFields('dt', t.date, true)) + field('یادداشت', '<input name="note" value="' + esc(t.note) + '" maxlength="120">') +
     '<div class="row2">' + (t.id ? '<button type="button" class="btn danger" data-act="delTx" data-id="' + t.id + '">حذف</button>' : '') + '<button class="btn">' + (t.id ? 'ذخیره' : 'ثبت') + '</button></div></form>';
   openSheet(t.id ? 'ویرایش تراکنش' : 'تراکنش جدید', html, (f, fd) => {
     const type = fd.get('type'), amount = readMoney(fd, 'amount');
     if (!amount) return toast('مبلغ را وارد کنید');
     if (type === 'transfer' && fd.get('accountId') === fd.get('toAccountId')) return toast('حساب مبدأ و مقصد یکی است');
-    const rec = { id: t.id || uid(), type: type, amount: amount, title: (fd.get('title') || '').toString().trim() || (type === 'transfer' ? 'انتقال' : 'بدون عنوان'), category: type === 'transfer' ? 'انتقال' : fd.get('category'), accountId: fd.get('accountId'), toAccountId: type === 'transfer' ? fd.get('toAccountId') : '', note: (fd.get('note') || '').toString(), date: readDate(fd, 'dt', true).toISOString(), src: t.src || '' };
+    const rec = { id: t.id || uid(), type: type, amount: amount, title: (fd.get('title') || '').toString().trim() || (type === 'transfer' ? 'انتقال' : 'بدون عنوان'), category: type === 'transfer' ? 'انتقال' : fd.get('category'), bank: type === 'transfer' ? '' : (fd.get('bank') || ''), accountId: fd.get('accountId'), toAccountId: type === 'transfer' ? fd.get('toAccountId') : '', note: (fd.get('note') || '').toString(), date: readDate(fd, 'dt', true).toISOString(), src: t.src || '' };
     if (t.id) state.transactions[state.transactions.findIndex(x => x.id === t.id)] = rec; else state.transactions.push(rec);
     save(); closeSheet(); rerender(); toast('ثبت شد');
   });
@@ -151,8 +156,8 @@ function syncTxType() { const f = $('#sheetBody form'); if (!f) return; const t 
 
 function accForm(a) {
   a = a || { name: '', type: 'کیف پول', balance: 0, card: '' };
-  openSheet(a.id ? 'ویرایش حساب' : 'حساب جدید', '<form class="form">' + field('نام', '<input name="name" required maxlength="40" value="' + esc(a.name) + '">') + field('نوع', '<select name="type">' + selectOpts(['کیف پول', 'حساب بانکی', 'کارت', 'نقدی'], a.type) + '</select>') + moneyField('balance', 'موجودی اولیه', a.balance) + field('۴ رقم آخر کارت (اختیاری)', '<input name="card" inputmode="numeric" maxlength="4" value="' + esc(a.card) + '">') + '<div class="row2">' + (a.id && state.accounts.length > 1 ? '<button type="button" class="btn danger" data-act="delAcc" data-id="' + a.id + '">حذف</button>' : '') + '<button class="btn">ذخیره</button></div></form>', (f, fd) => {
-    const rec = { id: a.id || uid(), name: fd.get('name').toString().trim(), type: fd.get('type'), balance: readMoney(fd, 'balance'), card: toEn(fd.get('card') || '') };
+  openSheet(a.id ? 'ویرایش حساب' : 'حساب جدید', '<form class="form">' + field('نام', '<input name="name" required maxlength="40" value="' + esc(a.name) + '">') + field('نوع', '<select name="type">' + selectOpts(['کیف پول', 'حساب بانکی', 'کارت', 'نقدی'], a.type) + '</select>') + field('بانک (برای نمایش لوگو و تشخیص خودکار پیامک)', '<select name="bank">' + selectOpts(bankOptionsIco(), a.bank || '') + '</select>') + moneyField('balance', 'موجودی اولیه', a.balance) + field('۴ رقم آخر کارت (اختیاری)', '<input name="card" inputmode="numeric" maxlength="4" value="' + esc(a.card) + '">') + '<div class="row2">' + (a.id && state.accounts.length > 1 ? '<button type="button" class="btn danger" data-act="delAcc" data-id="' + a.id + '">حذف</button>' : '') + '<button class="btn">ذخیره</button></div></form>', (f, fd) => {
+    const rec = { id: a.id || uid(), name: fd.get('name').toString().trim(), type: fd.get('type'), balance: readMoney(fd, 'balance'), card: toEn(fd.get('card') || ''), bank: fd.get('bank') || '' };
     if (!rec.name) return;
     if (a.id) state.accounts[state.accounts.findIndex(x => x.id === a.id)] = rec; else state.accounts.push(rec);
     save(); closeSheet(); rerender();
@@ -203,12 +208,16 @@ async function smsScan(manual) {
   } catch (e) { if (manual) toast(String(e && e.message || e).indexOf('permission') > -1 ? 'اجازه‌ی خواندن پیامک داده نشد' : 'خواندن پیامک ممکن نشد'); return 0; }
 }
 function addSms(m) {
-  state.transactions.push({ id: uid(), type: m.p.type, amount: m.p.amount, title: m.p.title, category: 'سایر', accountId: state.accounts[0].id, toAccountId: '', note: m.body.slice(0, 120), date: new Date(m.date || Date.now()).toISOString(), src: 'sms' });
+  // pick the account: last 4 card digits in the SMS, else an account of the same bank, else the first one
+  const txt = toEn(m.body || ''), acc = state.accounts.find(a => a.card && txt.indexOf(a.card) > -1) || state.accounts.find(a => m.p.bank && a.bank === m.p.bank) || state.accounts[0];
+  const bank = m.p.bank || acc.bank || '';
+  state.transactions.push({ id: uid(), type: m.p.type, amount: m.p.amount, title: m.p.bank ? 'پیامک ' + bankName(m.p.bank) : m.p.title, category: 'سایر', accountId: acc.id, toAccountId: '', note: m.body.slice(0, 120), date: new Date(m.date || Date.now()).toISOString(), src: 'sms', bank: bank });
   state.sms.imported[m.key || smsKey({ address: '', date: Date.now(), body: m.body })] = 1;
 }
 
 // ---------- actions ----------
-const A = Object.assign({}, adminActions, {
+Object.assign(VIEWS, SUPPORT_VIEWS, DEBT_VIEWS);
+const A = Object.assign({}, adminActions, supportActions, debtActions, {
   back() { back(); }, closeSheet() { closeSheet(); },
   go(el) { go(el.dataset.to); }, tab(el) { tab(el.dataset.to); },
   newTx(el) { txForm(el.dataset.type || 'expense'); },
@@ -312,7 +321,7 @@ function bindEvents() {
   onPause(() => { lastPause = Date.now(); });
   onResume(() => {
     if (state.security.pinHash && lastPause && (Date.now() - lastPause) / 1000 >= state.security.lockAfter) showLock();
-    background(); autoMarket(10 * 60000); if (!locked) checkClipboard();
+    background(); autoMarket(10 * 60000); if (!locked) { checkClipboard(); supportWatcher(); }
   });
   if (window.matchMedia) { try { matchMedia('(prefers-color-scheme: dark)').addListener(applyTheme); } catch (e) { /* ignore */ } }
 }
@@ -379,7 +388,7 @@ async function boot() {
     if (state.security.pinHash) { render(); showLock(() => startOnboarding(state.profile.name)); } else startOnboarding(state.profile.name);
   } else { render(); if (state.security.pinHash) showLock(); background(); }
   if (state.profile.username && state.settings.reminder) setDailyReminder(true);
-  autoMarket(10 * 60000); setInterval(() => { if (!document.hidden && !locked) autoMarket(5 * 60000); }, 60000);
+  supportWatcher(); autoMarket(10 * 60000); setInterval(() => { if (!document.hidden && !locked) autoMarket(5 * 60000); }, 60000);
   if (state.profile.username && !state.security.pinHash) checkClipboard();
   setTimeout(() => { const s = $('#splash'); if (s) { s.classList.add('out'); setTimeout(() => s.remove(), 500); } }, 700);
 }

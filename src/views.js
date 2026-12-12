@@ -7,6 +7,9 @@ import { cur, go, env } from './nav.js';
 import { MARKET_ROWS, val } from './market.js';
 import { smsSupported, platform, isNative } from './native.js';
 import { adminView } from './admin.js';
+import { supportUnread } from './support-ui.js';
+import { bankIcon, bankName } from './banks.js';
+import { debtBanner } from './debts.js';
 
 const avatarHtml = cls => '<span class="avatar ' + (cls || '') + '">' + (state.profile.photo ? '<img src="' + state.profile.photo + '" alt="">' : esc((state.profile.name || 'ک').trim().charAt(0))) + '</span>';
 const unitL = () => (state.settings.unit === 'toman' ? 'تومان' : 'ریال');
@@ -18,8 +21,9 @@ const toggle = (key, label, sub) => '<div class="rowbtn static"><span class="lbl
 // ---------- transactions ----------
 export function txRow(t) {
   const sign = t.type === 'income' ? '+' : t.type === 'expense' ? '−' : '';
-  const sub = (t.type === 'transfer' ? accountName(t.accountId) + ' ← ' + accountName(t.toAccountId) : t.category + ' · ' + accountName(t.accountId)) + ' · ' + relDay(t.date) + ' ' + timeStr(t.date);
-  return '<button class="tx" data-act="editTx" data-id="' + t.id + '"><span class="tico ' + t.type + '">' + ic(t.type === 'income' ? 'up' : t.type === 'expense' ? 'down' : 'swap', 18) + '</span><span class="tmid"><b>' + esc(t.title) + '</b><small>' + esc(sub) + '</small></span><span class="amt ' + t.type + '">' + sign + hide(t.amount) + '</span></button>';
+  const sub = (t.type === 'transfer' ? accountName(t.accountId) + ' ← ' + accountName(t.toAccountId) : (t.bank ? bankName(t.bank) + ' · ' : '') + t.category + ' · ' + accountName(t.accountId)) + ' · ' + relDay(t.date) + ' ' + timeStr(t.date);
+  const lead = t.bank ? '<span class="bkwrap">' + bankIcon(t.bank, 38) + '<em class="dir ' + t.type + '">' + (t.type === 'income' ? '↑' : t.type === 'expense' ? '↓' : '⇄') + '</em></span>' : '<span class="tico ' + t.type + '">' + ic(t.type === 'income' ? 'up' : t.type === 'expense' ? 'down' : 'swap', 18) + '</span>';
+  return '<button class="tx" data-act="editTx" data-id="' + t.id + '">' + lead + '<span class="tmid"><b>' + esc(t.title) + '</b><small>' + esc(sub) + '</small></span><span class="amt ' + t.type + '">' + sign + hide(t.amount) + '</span></button>';
 }
 const sorted = () => state.transactions.slice().sort((a, b) => new Date(b.date) - new Date(a.date));
 
@@ -31,7 +35,7 @@ function updateCard(full) {
 }
 function clipBanner() {
   const c = env.clip; if (!c) return '';
-  return '<div class="card glass ann"><div class="grow"><b>پیامک بانکی در کلیپ‌بورد</b><p>' + (c.p.type === 'income' ? 'دخل' : 'خرج') + ' ' + money(c.p.amount) + ' — ثبت شود؟</p></div><button class="chip on" data-act="clipAdd">ثبت</button><button class="chip" data-act="clipDismiss">نه</button></div>';
+  return '<div class="card glass ann">' + (c.p.bank ? bankIcon(c.p.bank, 40) : '') + '<div class="grow"><b>پیامک بانکی در کلیپ‌بورد' + (c.p.bank ? ' — ' + esc(bankName(c.p.bank)) : '') + '</b><p>' + (c.p.type === 'income' ? 'دخل' : 'خرج') + ' ' + money(c.p.amount) + ' — ثبت شود؟</p></div><button class="chip on" data-act="clipAdd">ثبت</button><button class="chip" data-act="clipDismiss">نه</button></div>';
 }
 function announce() {
   const a = state.remote.announcement; if (!a || !a.id || state.remote.dismissedAnnouncement === a.id) return '';
@@ -48,7 +52,7 @@ export const VIEWS = {
     const mk = state.market.items, usd = val(mk.usd), coin = val(mk.newCoin);
     const newSms = smsSupported && state.sms.pending ? state.sms.pending : 0;
     return '<div class="page"><div class="top home"><button class="avatarbtn" data-act="go" data-to="profile">' + avatarHtml('') + '</button><div class="grow"><h2>' + esc(state.profile.name || 'کاربر کیف‌نت') + '</h2></div><button class="iconbtn" data-act="themeToggle" aria-label="تم روشن/تاریک">' + ic(document.documentElement.getAttribute('data-theme') === 'dark' ? 'sun' : 'moon', 20) + '</button><button class="iconbtn" data-act="toggle" data-k="hideBalance" aria-label="پنهان‌سازی مبالغ">' + ic(state.settings.hideBalance ? 'eyeoff' : 'eye', 20) + '</button></div>' +
-      updateCard(false) + announce() + clipBanner() +
+      updateCard(false) + announce() + clipBanner() + debtBanner() +
       '<div class="hero"><small>موجودی کل</small><div class="big">' + hide(totalBalance()) + '</div><div class="hrow"><div><span class="dot in"></span><small>دخل این ماه</small><b>' + hide(m.income) + '</b></div><div><span class="dot out"></span><small>خرج این ماه</small><b>' + hide(m.expense) + '</b></div></div><div class="hdate">' + jlong(new Date()) + '</div></div>' +
       '<div class="quick"><button data-act="newTx" data-type="expense"><span>' + ic('down', 22) + '</span>خرج</button><button data-act="newTx" data-type="income"><span>' + ic('up', 22) + '</span>دخل</button><button data-act="newTx" data-type="transfer"><span>' + ic('swap', 22) + '</span>انتقال</button><button data-act="go" data-to="sms"><span>' + ic('sms', 22) + (newSms ? '<em>' + d2(newSms) + '</em>' : '') + '</span>پیامک</button></div>' +
       '<div class="card glass" data-act="go" data-to="budgets"><div class="between"><b>بودجه این ماه</b><small>' + (budget ? pct(p) : 'تعریف نشده') + '</small></div><div class="bar"><span style="width:' + p + '%"' + (p >= 90 ? ' class="warn"' : '') + '></span></div><small class="muted">' + (budget ? 'مصرف ' + money(used) + ' از ' + money(budget) : 'برای کنترل خرج، بودجه بسازید') + '</small></div>' +
@@ -72,15 +76,22 @@ export const VIEWS = {
     const cats = {}; const k = jmonthKey(new Date());
     state.transactions.filter(t => t.type === 'expense' && jmonthKey(t.date) === k).forEach(t => { cats[t.category] = (cats[t.category] || 0) + t.amount; });
     const ce = Object.keys(cats).map(c => [c, cats[c]]).sort((a, b) => b[1] - a[1]), cm = ce.length ? ce[0][1] : 1;
+    const inc = {}, banks = {};
+    state.transactions.filter(t => t.type !== 'transfer' && jmonthKey(t.date) === k).forEach(t => { if (t.type === 'income') inc[t.category] = (inc[t.category] || 0) + t.amount; const b = banks[t.bank || ''] || (banks[t.bank || ''] = { income: 0, expense: 0 }); b[t.type] += t.amount; });
+    const ci = Object.keys(inc).map(c => [c, inc[c]]).sort((a, b) => b[1] - a[1]), cim = ci.length ? ci[0][1] : 1;
+    const bl = Object.keys(banks).filter(b => b).map(b => [b, banks[b]]).sort((a, b) => (b[1].income + b[1].expense) - (a[1].income + a[1].expense));
     return '<div class="page"><div class="top"><h2>گزارش‌ها</h2><span class="grow"></span><button class="iconbtn" data-act="exportSheet" aria-label="خروجی گزارش">' + ic('download', 20) + '</button></div>' +
       '<div class="stats"><div class="card glass"><small>دخل ماه</small><b class="in">' + hide(m.income) + '</b></div><div class="card glass"><small>خرج ماه</small><b class="out">' + hide(m.expense) + '</b></div><div class="card glass"><small>مانده ماه</small><b>' + hide(m.income - m.expense) + '</b></div></div>' +
       '<div class="card glass"><div class="between"><b>روند ۶ ماه اخیر</b><small class="legend"><i class="in"></i>دخل <i class="out"></i>خرج</small></div>' + months.slice().reverse().map(x => '<div class="mrow"><span>' + esc(JMONTHS[+jmonthKey(x.d).split('-')[1] - 1]) + '</span><div><div class="bar in"><span style="width:' + x.income / mx * 100 + '%"></span></div><div class="bar out"><span style="width:' + x.expense / mx * 100 + '%"></span></div></div></div>').join('') + '</div>' +
-      '<div class="card glass"><b>خرج بر اساس دسته (' + jmonthLabel(new Date()) + ')</b>' + (ce.length ? ce.slice(0, 8).map(c => '<div class="crow"><div class="between"><span>' + esc(c[0]) + '</span><b>' + hide(c[1]) + '</b></div><div class="bar"><span style="width:' + c[1] / cm * 100 + '%"></span></div></div>').join('') : '<p class="muted">برای این ماه خرجی ثبت نشده</p>') + '</div></div>';
+      '<div class="card glass"><b>خرج بر اساس دسته (' + jmonthLabel(new Date()) + ')</b>' + (ce.length ? ce.slice(0, 8).map(c => '<div class="crow"><div class="between"><span>' + esc(c[0]) + '</span><b>' + hide(c[1]) + '</b></div><div class="bar"><span style="width:' + c[1] / cm * 100 + '%"></span></div></div>').join('') : '<p class="muted">برای این ماه خرجی ثبت نشده</p>') + '</div>' +
+      '<div class="card glass"><b>دخل بر اساس دسته (' + jmonthLabel(new Date()) + ')</b>' + (ci.length ? ci.slice(0, 8).map(c => '<div class="crow"><div class="between"><span>' + esc(c[0]) + '</span><b class="in">' + hide(c[1]) + '</b></div><div class="bar in"><span style="width:' + c[1] / cim * 100 + '%"></span></div></div>').join('') : '<p class="muted">برای این ماه دخلی ثبت نشده</p>') + '</div>' +
+      (bl.length ? '<div class="card glass"><b>بر اساس بانک (' + jmonthLabel(new Date()) + ')</b>' + bl.map(b => '<div class="crow bkrow">' + bankIcon(b[0], 30) + '<div class="grow"><div class="between"><span>' + esc(bankName(b[0]) || 'بدون بانک') + '</span><small><span class="in">' + hide(b[1].income) + '</span> · <span class="out">' + hide(b[1].expense) + '</span></small></div></div></div>').join('') + '</div>' : '') + '</div>';
   },
   more() {
     const ver = state.update.info ? 'بروزرسانی موجود است' : '';
     return '<div class="page"><div class="top"><h2>بیشتر</h2></div><button class="profilecard glass" data-act="go" data-to="profile">' + avatarHtml('lg') + '<span><b>' + esc(state.profile.name || 'کاربر کیف‌نت') + '</b><small>' + esc(state.profile.phone || 'مشاهده و ویرایش پروفایل') + '</small></span>' + ic('chev', 16, 'flip') + '</button>' +
-      '<div class="card glass list">' + rowBtn('trend', 'بازار و نبض قیمت', 'go', 'سکه، طلا و ارز', ' data-to="market"') + rowBtn('card', 'حساب‌ها و کارت‌ها', 'go', '', ' data-to="accounts"') + rowBtn('target', 'بودجه', 'go', '', ' data-to="budgets"') + rowBtn('clock', 'چک و قسط', 'go', '', ' data-to="obligations"') + rowBtn('sms', 'پیامک‌های بانکی', 'go', smsSupported ? 'ثبت خودکار از صندوق پیامک' : 'چسباندن متن پیامک', ' data-to="sms"') + rowBtn('note', 'یادداشت‌ها', 'go', '', ' data-to="notes"') + '</div>' +
+      '<div class="card glass list">' + rowBtn('trend', 'بازار و نبض قیمت', 'go', 'سکه، طلا و ارز', ' data-to="market"') + rowBtn('card', 'حساب‌ها و کارت‌ها', 'go', '', ' data-to="accounts"') + rowBtn('coin', 'بدهی‌های اعتباری', 'go', 'دیجی‌پی، اسنپ‌پی، ترب‌پی', ' data-to="debts"') + rowBtn('target', 'بودجه', 'go', '', ' data-to="budgets"') + rowBtn('clock', 'چک و قسط', 'go', '', ' data-to="obligations"') + rowBtn('sms', 'پیامک‌های بانکی', 'go', smsSupported ? 'ثبت خودکار از صندوق پیامک' : 'چسباندن متن پیامک', ' data-to="sms"') + rowBtn('note', 'یادداشت‌ها', 'go', '', ' data-to="notes"') + '</div>' +
+      '<div class="card glass list">' + rowBtn('headset', 'پشتیبانی', 'go', supportUnread() ? d2(supportUnread()) + ' پاسخ جدید' : 'گفتگو و تماس با پشتیبانی', ' data-to="support"') + rowBtn('list', 'تاریخچه و نسخه‌ها', 'go', 'تغییرات هر نسخه', ' data-to="history"') + '</div>' +
       '<div class="card glass list">' + rowBtn('settings', 'تنظیمات', 'go', 'ظاهر، امنیت، اعلان‌ها، داده', ' data-to="settings"') + rowBtn('info', 'درباره و بروزرسانی', 'go', ver || 'نسخه ' + d2(APP_VERSION), ' data-to="about"') + '</div></div>';
   },
   market() {
@@ -103,7 +114,7 @@ export const VIEWS = {
     return page('بازار', '<div class="card glass"><div class="chips">' + mkc + '</div>' + svg + '<div class="chips">' + pc + '</div></div><div class="card glass list mkl">' + (rows || '<p class="muted c">هنوز نرخی دریافت نشده</p>') + '</div><button class="btn" data-act="mkRefresh">' + ic('refresh', 18) + ' بروزرسانی نرخ‌ها</button><p class="muted c small">' + (state.market.updated ? 'آخرین بروزرسانی: ' + jshort(state.market.updated) + ' ' + timeStr(state.market.updated) : '') + ' · منبع: ' + esc(state.market.source || '—') + ' (بازار آزاد). درصد تغییر نسبت به روز قبل است.</p>');
   },
   accounts() {
-    return page('حساب‌ها', (state.accounts.map(a => '<button class="card glass acc" data-act="editAcc" data-id="' + a.id + '"><span class="ico big">' + ic(a.type === 'کیف پول' ? 'wallet' : 'card', 22) + '</span><span class="grow"><b>' + esc(a.name) + '</b><small>' + esc(a.type) + (a.card ? ' · ' + esc(a.card) : '') + '</small></span><b>' + hide(accountBalance(a)) + '</b></button>').join('')) + '<button class="btn" data-act="newAcc">' + ic('plus', 18) + ' حساب جدید</button>');
+    return page('حساب‌ها', (state.accounts.map(a => '<button class="card glass acc" data-act="editAcc" data-id="' + a.id + '">' + (a.bank ? bankIcon(a.bank, 46) : '<span class="ico big">' + ic(a.type === 'کیف پول' ? 'wallet' : 'card', 22) + '</span>') + '<span class="grow"><b>' + esc(a.name) + '</b><small>' + esc(a.type) + (a.card ? ' · ' + esc(a.card) : '') + '</small></span><b>' + hide(accountBalance(a)) + '</b></button>').join('')) + '<button class="btn" data-act="newAcc">' + ic('plus', 18) + ' حساب جدید</button>');
   },
   budgets() {
     const k = jmonthKey(new Date());

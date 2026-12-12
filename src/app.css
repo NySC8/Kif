@@ -164,3 +164,39 @@ html,body{overscroll-behavior:none;touch-action:manipulation}
 /* bottom bar stays put even when the page is pulled past its edge */
 html,body,#app{position:fixed;left:0;right:0;top:0;bottom:0;overflow:hidden;overscroll-behavior:none}
 #view{overscroll-behavior-y:none;-webkit-overscroll-behavior-y:none}
+
+/* ===== support center (palette: #142B50 / #244B7A / #E7EDF7 / #F7F9FC / #202B3C) ===== */
+.sup{--sp:#142B50;--ss:#244B7A;--sl:#E7EDF7;--sb:#F7F9FC;--st:#202B3C}
+[data-theme=dark] .sup{--sp:#2f5fa8;--ss:#244B7A;--sl:rgba(255,255,255,.09);--sb:#0a1020;--st:#e8eefc}
+.sup-hero{display:flex;gap:12px;align-items:flex-start}.sup-hero p{margin:4px 0 0;color:var(--muted);font-size:13px;line-height:1.9}
+.sup-demo{background:#fff4d6;color:#7a5200;border:1px solid #f0d28a;border-radius:10px;padding:8px 12px;font-size:12.5px;text-align:center;margin-bottom:10px}
+.sup-ticket{display:block;text-align:right}.sup-ticket small{font-size:12px}
+.sup-badge{font-size:11.5px;font-weight:600;border-radius:8px;padding:3px 9px;background:var(--sl);color:var(--ss);white-space:nowrap}
+.sup-badge.st-open{background:#fdecc8;color:#7a5200}.sup-badge.st-answered{background:#d8f1e4;color:#0e6b49}.sup-badge.st-closed{background:#e4e7ee;color:#4b5563}
+.sup-dot{min-width:22px;height:22px;border-radius:11px;background:var(--out);color:#fff;font-size:11px;display:inline-grid;place-items:center;padding:0 6px}
+.conn{font-size:12px}.conn.online{color:#0e8a5f}.conn.connecting{color:#b7791f}.conn.offline{color:var(--out)}
+a.btn{text-decoration:none}
+.chatpage{display:flex;flex-direction:column;height:100%}.top h2.sm{font-size:16px}
+#view.chatmode{padding-bottom:0;display:flex;flex-direction:column;overflow:hidden}
+.chatmsgs{flex:1;overflow-y:auto;padding:4px 2px 10px;display:flex;flex-direction:column;gap:6px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.mb{max-width:82%;border-radius:14px;padding:8px 12px;line-height:1.9;font-size:14px;word-break:break-word}
+.mb.me{align-self:flex-start;background:var(--sp);color:#fff;border-bottom-right-radius:4px}
+.mb.op{align-self:flex-end;background:var(--sl);color:var(--st);border-bottom-left-radius:4px}
+.mb .mt{white-space:pre-wrap}.mb .mm{display:flex;gap:10px;justify-content:space-between;font-size:10.5px;opacity:.75;margin-top:2px}
+.mb .tk{font-size:10.5px}.mb .tk.bad{color:#ffb4b4;font-weight:700}.mb.op .tk.bad{color:var(--out)}
+.mb .att img{max-width:100%;border-radius:10px;display:block;margin-bottom:4px}
+.chatbar{display:flex;gap:8px;align-items:flex-end;padding:8px 0 calc(var(--sab) + 10px)}
+.chatbar textarea{flex:1;margin:0;max-height:120px;min-height:44px;border-radius:14px}
+.chatbar .send{background:var(--sp);color:#fff;border-color:var(--sp)}
+.chatclosed{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:12px 4px calc(var(--sab) + 12px);color:var(--muted);font-size:13px}
+.stars{display:flex;gap:6px;justify-content:center;margin:10px 0 16px}.star{color:var(--muted)}.star.on{color:#e0a100}.star.on svg{fill:#e0a100}
+.hist ul{margin:8px 0 0;padding:0 18px 0 0;line-height:2.1;font-size:13.5px}
+
+/* ===== bank icons (sprite banks.png: 8 x 4 tiles) ===== */
+.bk{display:inline-block;flex:none;vertical-align:middle;width:var(--s);height:var(--s);background:url(banks.png) no-repeat;background-size:calc(var(--s) * 8) calc(var(--s) * 4);background-position:calc(var(--s) * var(--x) * -1) calc(var(--s) * var(--y) * -1);border-radius:26%}
+.opt{display:inline-flex;align-items:center;gap:10px}
+.bkwrap{position:relative;display:inline-block;flex:none}.bkwrap .dir{position:absolute;left:-4px;bottom:-4px;width:17px;height:17px;border-radius:50%;font-size:11px;font-style:normal;display:grid;place-items:center;color:#fff;border:2px solid var(--bg)}.bkwrap .dir.income{background:var(--in)}.bkwrap .dir.expense{background:var(--out)}.bkwrap .dir.transfer{background:var(--brand)}
+.bkrow{display:flex;align-items:center;gap:10px}.acc .bk{margin-left:0}
+.pv .pvh{display:flex;gap:12px;align-items:center;margin-bottom:10px}.pv small{display:block}.pv>.chip{margin-bottom:10px}
+.debt{border-top:1px solid var(--line);padding:10px 0 4px}.debt.late b{color:var(--out)}.debt .row2{margin-top:8px}
+.debtbn{display:flex;gap:12px;align-items:center;text-align:right}

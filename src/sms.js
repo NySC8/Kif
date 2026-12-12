@@ -1,5 +1,6 @@
 // src/sms.js
 import { toEn } from './util.js';
+import { detectBank } from './banks.js';
 import { sha256, utf8, toHex } from './sha.js';
 
 const INCOME = /واریز|دریافت|بستانکار|شارژ حساب|\+\s*\d/;
@@ -27,5 +28,5 @@ export function parseBankSms(text, sender) {
   const bal = /(?:مانده|موجودی)\D{0,12}(\d{4,})/.exec(clean);
   const first = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || '';
   const title = (sender ? 'پیامک ' + sender : 'تراکنش پیامکی') + (first && first.length < 28 && !/\d{5,}/.test(first) ? ' · ' + first : '');
-  return { type, amount, balance: bal ? Number(bal[1]) * (/تومان/.test(clean) && !/ریال/.test(clean) ? 10 : 1) : null, title };
+  return { bank: detectBank(raw, sender), type, amount, balance: bal ? Number(bal[1]) * (/تومان/.test(clean) && !/ریال/.test(clean) ? 10 : 1) : null, title };
 }

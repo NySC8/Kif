@@ -3,7 +3,7 @@ import { state, save, log, normalize, replaceState, repo, repoReady } from './st
 import { ADMIN } from './admin-config.js';
 import { hashSecret, safeEqual, randomHex, HASH_ROUNDS } from './sha.js';
 import { openSheet, closeSheet, toast, confirmSheet, esc, ic, $ } from './ui.js';
-import { APP_VERSION, urlsFor } from './config.js';
+import { APP_VERSION, APP_BUILD, urlsFor } from './config.js';
 import { checkUpdate, fetchRemoteConfig } from './updater.js';
 import { notify, platform, smsSupported, readSms, saveFile, isNative } from './native.js';
 import { parseBankSms } from './sms.js';
@@ -65,7 +65,7 @@ export function adminView(tab) {
   const u = state.update, a = state.remote.announcement || {};
   let body = '';
   if (tab === 'over') {
-    body = '<div class="card glass list">' + kv('نقش', session.owner ? 'مالک' : 'مدیر') + kv('نسخه', '<span dir="ltr">' + esc(APP_VERSION) + '</span>') + kv('پلتفرم', esc(platform)) + kv('ریپوی نسخه‌ها', '<span dir="ltr">' + esc(repoReady() ? repo() : 'تنظیم نشده') + '</span>') + kv('کاربر برنامه', '<span dir="ltr">@' + esc(state.profile.username || '—') + '</span>') + kv('تراکنش‌ها', num(state.transactions.length)) + kv('حساب‌ها', num(state.accounts.length)) + kv('پیامک ثبت‌شده', num(Object.keys(state.sms.imported).length)) + kv('خواندن پیامک', smsSupported ? 'فعال' : 'غیرفعال در این بیلد') + kv('حجم داده', num(Math.round(JSON.stringify(state).length / 1024)) + ' KB') + '</div>' + (session.owner ? '<div class="card glass"><label class="fld"><span>ریپوی نسخه‌ها (نام‌کاربری/نام‌ریپو)</span><input id="repoIn" dir="ltr" autocapitalize="off" value="' + esc(repo()) + '"></label><button class="btn ghost" data-act="admRepoSave">ذخیره‌ی ریپو</button></div>' : '');
+    body = '<div class="card glass list">' + kv('نقش', session.owner ? 'مالک' : 'مدیر') + kv('نسخه', '<span dir="ltr">' + esc(APP_VERSION) + (APP_BUILD ? ' (build ' + APP_BUILD + ')' : '') + '</span>') + kv('پلتفرم', esc(platform)) + kv('ریپوی نسخه‌ها', '<span dir="ltr">' + esc(repoReady() ? repo() : 'تنظیم نشده') + '</span>') + kv('کاربر برنامه', '<span dir="ltr">@' + esc(state.profile.username || '—') + '</span>') + kv('تراکنش‌ها', num(state.transactions.length)) + kv('حساب‌ها', num(state.accounts.length)) + kv('پیامک ثبت‌شده', num(Object.keys(state.sms.imported).length)) + kv('خواندن پیامک', smsSupported ? 'فعال' : 'غیرفعال در این بیلد') + kv('حجم داده', num(Math.round(JSON.stringify(state).length / 1024)) + ' KB') + '</div>' + (session.owner ? '<div class="card glass"><label class="fld"><span>ریپوی نسخه‌ها (نام‌کاربری/نام‌ریپو)</span><input id="repoIn" dir="ltr" autocapitalize="off" value="' + esc(repo()) + '"></label><button class="btn ghost" data-act="admRepoSave">ذخیره‌ی ریپو</button></div>' : '');
   } else if (tab === 'sms') {
     body = '<div class="card glass"><h4>پنل پیامک</h4><p class="muted small" style="line-height:1.9">' + (smsSupported ? 'خواندن صندوق پیامک فعال است.' : 'این بیلد مجوز خواندن پیامک ندارد (برای جلوگیری از بلاک Play Protect). برای فعال‌کردن، بیلد را با sms=true بسازید.') + '</p><textarea id="admSmsTxt" rows="5" placeholder="متن یک پیامک بانکی را اینجا بچسبانید…"></textarea><div class="row2"><button class="btn" data-act="admSmsTest">تحلیل متن</button><button class="btn ghost" data-act="admSmsInbox">۲۰ پیامک اخیر</button></div><pre id="admSmsOut" class="pre"></pre></div>';
   } else if (tab === 'ann') {

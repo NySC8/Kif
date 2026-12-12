@@ -35,7 +35,7 @@ export function confirmSheet(title, text, okLabel, onOk, danger) {
   $('#confirmOk').addEventListener('click', () => { closeSheet(); onOk(); });
 }
 export function field(label, inner) { return '<label class="fld"><span>' + esc(label) + '</span>' + inner + '</label>'; }
-export function selectOpts(list, sel) { return list.map(o => { const v = Array.isArray(o) ? o[0] : o, l = Array.isArray(o) ? o[1] : o; return '<option value="' + esc(v) + '"' + (String(v) === String(sel) ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join(''); }
+export function selectOpts(list, sel) { return list.map(o => { const v = Array.isArray(o) ? o[0] : o, l = Array.isArray(o) ? o[1] : o, ico = Array.isArray(o) && o[2] ? ' data-ico="' + esc(o[2]) + '"' : ''; return '<option value="' + esc(v) + '"' + ico + (String(v) === String(sel) ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join(''); }
 export function readAmount(v) { return Number(toEn(String(v || '')).replace(/[^0-9.]/g, '')) || 0; }
 
 // Jalali date (+ optional time) selectors
@@ -82,11 +82,11 @@ export function enhanceSelects(root) {
   $$('select', root).forEach(sel => {
     if (sel.dataset.enh) return; sel.dataset.enh = 1; sel.style.display = 'none';
     const b = document.createElement('button'); b.type = 'button'; b.className = 'selbtn';
-    const paint = () => { b.innerHTML = '<span>' + esc(sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : '') + '</span>' + ic('chev', 16, 'down90'); };
+    const paint = () => { const op = sel.options[sel.selectedIndex]; b.innerHTML = '<span class="opt">' + (op && op.dataset.ico ? op.dataset.ico : '') + esc(op ? op.text : '') + '</span>' + ic('chev', 16, 'down90'); };
     paint(); sel.parentNode.insertBefore(b, sel.nextSibling);
     b.addEventListener('click', () => {
       const o = document.createElement('div'); o.className = 'pick';
-      o.innerHTML = '<div class="pickbg"></div><div class="pickbox glass">' + Array.prototype.map.call(sel.options, (op, i) => '<button type="button" class="' + (i === sel.selectedIndex ? 'on' : '') + '" data-i="' + i + '">' + esc(op.text) + '</button>').join('') + '</div>';
+      o.innerHTML = '<div class="pickbg"></div><div class="pickbox glass">' + Array.prototype.map.call(sel.options, (op, i) => '<button type="button" class="' + (i === sel.selectedIndex ? 'on' : '') + '" data-i="' + i + '"><span class="opt">' + (op.dataset.ico || '') + esc(op.text) + '</span></button>').join('') + '</div>';
       document.body.appendChild(o);
       const close = () => o.remove();
       o.querySelector('.pickbg').addEventListener('click', close);
