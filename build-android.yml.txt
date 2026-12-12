@@ -11,7 +11,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version like 7.0.1 (leave empty for a test build)'
+        description: 'Shown version like 1.0.5 (leave empty for a test build)'
+        required: false
+        default: ''
+      tag:
+        description: 'Release tag (optional, default is v + version). Use v7.2.1 ONCE for the first 1.0.x build so old 7.x apps see it as newer'
         required: false
         default: ''
       sms:
@@ -57,7 +61,11 @@ jobs:
           if [ -z "$V" ] && [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; fi
           if [ -n "$V" ]; then echo "PUBLISH=1" >> "$GITHUB_ENV"; else V="$(node -p "require('./package.json').version")"; fi
           V="${V#v}"
+          T="${{ github.event.inputs.tag }}"
+          if [ -z "$T" ]; then T="v$V"; fi
           echo "KIF_VERSION=$V" >> "$GITHUB_ENV"
+          echo "KIF_TAG=$T" >> "$GITHUB_ENV"
+          echo "KIF_BUILD=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
 
       - run: npm ci
 
@@ -74,7 +82,7 @@ jobs:
           SUF=""
           if [ "$KIF_SMS" = "1" ]; then SUF="-sms"; fi
           if [ "$KIF_STORE" = "1" ]; then SUF="${SUF}-store"; fi
-          cp android/app/build/outputs/apk/release/app-release.apk "KifNet-${KIF_VERSION}${SUF}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "KifNet-${KIF_VERSION}-b${KIF_BUILD}${SUF}.apk"
 
       - name: Save APK (download it from the Artifacts section of this run)
         uses: actions/upload-artifact@v4
@@ -89,9 +97,9 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
           TARGET: ${{ vars.RELEASES_REPO || github.repository }}
         run: |
-          TAG="v${KIF_VERSION}"
+          TAG="${KIF_TAG}"
           if gh release view "$TAG" --repo "$TARGET" >/dev/null 2>&1; then
             gh release upload "$TAG" KifNet-*.apk --clobber --repo "$TARGET"
           else
-            gh release create "$TAG" KifNet-*.apk --repo "$TARGET" --title "KifNet $TAG" --notes-file RELEASE_NOTES.md
+            gh release create "$TAG" KifNet-*.apk --repo "$TARGET" --title "KifNet ${KIF_VERSION}" --notes-file RELEASE_NOTES.md
           fi
